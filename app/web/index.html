@@ -1,0 +1,1829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moon Notes</title>
+<style>
+@font-face { font-family: 'Caveat'; src: url('Caveat.ttf') format('truetype'); font-weight: 400 700; }
+html, body { margin: 0; height: 100%; overflow: hidden; font-family: 'Segoe UI', system-ui, sans-serif; user-select: none; }
+html, body { background: transparent; }
+#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+textarea.editor {
+  position: absolute; left: 0; top: 0; transform-origin: 0 0; display: none;
+  background: transparent; border: 0; outline: 0; resize: none; overflow: hidden; padding: 0; margin: 0;
+  font: 600 27px/33px 'Caveat', 'Segoe Print', cursive; white-space: pre-wrap; word-wrap: break-word;
+  color: transparent; font-synthesis: none;
+}
+textarea.editor::selection { background: var(--sel, rgba(0,0,0,.18)); color: transparent; }
+#toolbar {
+  position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 4px; padding: 6px 8px;
+  border-radius: 16px; background: rgba(255,255,255,.86); backdrop-filter: blur(12px);
+  box-shadow: 0 8px 28px rgba(30,20,0,.18), 0 1px 2px rgba(30,20,0,.12);
+  opacity: 0; transform: translate(-50%, 6px) scale(.94); transition: opacity .18s, transform .22s cubic-bezier(.3,1.6,.5,1);
+  pointer-events: none; z-index: 5;
+}
+#toolbar.show { opacity: 1; transform: translate(-50%, 0) scale(1); pointer-events: auto; }
+#toolbar button { all: unset; width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; cursor: pointer; color: #4a3b12; transition: background .15s, transform .15s; }
+#toolbar button:hover { background: rgba(80,60,0,.10); transform: scale(1.12); }
+#toolbar button.on { background: rgba(80,60,0,.16); }
+#toolbar .sw { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); }
+#toolbar .sep { width: 1px; height: 20px; background: rgba(0,0,0,.12); margin: 0 3px; }
+#toolbar svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#toolbar button.warn { background: #e5484d; color: #fff; }
+#toolbar button.warn:hover { background: #d93c41; }
+#toolbar button.cur .sw { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px rgba(74,59,18,.55); }
+/* right-click menu */
+#ctx {
+  position: absolute; left: 0; top: 0; display: none; min-width: 236px; padding: 6px; z-index: 10;
+  border-radius: 14px; background: rgba(255,255,255,.95); color: #3b3220; font-size: 13.5px;
+  box-shadow: 0 14px 40px rgba(30,20,0,.24), 0 2px 6px rgba(30,20,0,.14), inset 0 0 0 1px rgba(0,0,0,.06);
+  opacity: 0; transform: scale(.96); transform-origin: var(--ox, 0) var(--oy, 0);
+  transition: opacity .12s, transform .16s cubic-bezier(.3,1.4,.5,1);
+}
+#ctx.show { opacity: 1; transform: scale(1); }
+#ctx .mi { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 9px; cursor: pointer; white-space: nowrap; }
+#ctx .mi:hover { background: rgba(80,60,0,.09); }
+#ctx .mi.off { opacity: .38; pointer-events: none; }
+#ctx .mi.danger { color: #c62f35; }
+#ctx .mi.danger:hover, #ctx .mi.armed { background: #e5484d; color: #fff; }
+#ctx .mi span { flex: 1; }
+#ctx .mi kbd { font: 12px 'Segoe UI', system-ui, sans-serif; opacity: .5; }
+#ctx .mi .chk { width: 16px; text-align: center; font-weight: 700; }
+#ctx svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#ctx .sep { height: 1px; margin: 5px 8px; background: rgba(0,0,0,.09); }
+#ctx .mrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 6px 3px 10px; min-height: 34px; }
+#ctx .mrow .ml { opacity: .7; }
+#ctx .chips { display: flex; gap: 3px; }
+#ctx .chip { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; cursor: pointer; transition: background .12s, transform .12s; }
+#ctx .chip:hover { background: rgba(80,60,0,.10); transform: scale(1.1); }
+#ctx .chip.cur { background: rgba(80,60,0,.16); }
+#ctx .chip .sw { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); }
+#ctx .chip.cur .sw { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px rgba(74,59,18,.55); }
+#nogl { position: fixed; inset: 0; display: none; place-items: center; font-size: 18px; color: #333; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<textarea class="editor" id="editor" spellcheck="false"></textarea>
+<div id="toolbar">
+  <button data-act="new"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <span class="sep"></span>
+  <span id="swatches" style="display:flex;gap:2px"></span>
+  <span class="sep"></span>
+  <button data-act="att"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4.5"/><path d="M12.5 11.5L18 20"/></svg></button>
+  <button data-act="lock"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
+  <button data-act="del"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+</div>
+<div id="ctx"></div><div id="nogl">WebGL is not enabled on this computer. / Esta computadora no tiene WebGL activado.</div>
+<script>
+'use strict';
+// =====================================================================================
+//  Moon Notes — desktop app. 3D paper drawn with plain WebGL (no libraries).
+//  The window is transparent and covers the desktop; clicks outside the notes go through to it.
+//  Each note is a 96x96 grid deformed in the vertex shader: a curled corner
+//  that rolls up gradually, plus bending and air ripples while it moves. Rotation is a pendulum
+//  hanging from the point where you grab it. Shadows are rendered from the real silhouette
+//  of the deformed paper, then blurred.
+// =====================================================================================
+
+const canvas = document.getElementById('gl');
+const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true });
+if (!gl) { document.getElementById('nogl').style.display = 'grid'; throw new Error('WebGL unavailable'); }
+
+// ------------------------------------------------------------------ constants
+const COLORS = [
+  // foil: metal color of the little moon stamp (gold, rose gold, champagne, silver, pearl)
+  { paper: [248, 226, 120], ink: [74, 58, 14],  foil: [178, 124, 40] },
+  { paper: [255, 192, 210], ink: [110, 30, 62], foil: [182, 96, 92] },
+  { paper: [190, 236, 200], ink: [26, 82, 46],  foil: [158, 128, 70] },
+  { paper: [189, 221, 253], ink: [26, 58, 102], foil: [112, 128, 158] },
+  { paper: [216, 203, 252], ink: [58, 40, 110], foil: [128, 112, 168] },
+];
+const ATTS = ['pin', 'tape', 'clip', 'glue'];
+const ANCHOR = { pin: [0.45, 0.09], tape: [0.5, 0.0], clip: [0.80, 0.0], glue: [0.5, 0.0] };
+const PADX = 24, PADY = 50, LINE = 33, FONT = "600 27px 'Caveat', 'Segoe Print', cursive";
+const GRID = 96;
+const LIGHT_OFF = [0.30, 0.55];  // shadow offset per px of height
+const NOTE_SIZE = 260;
+
+// Bridge to the Windows side (Tauri).
+const TAURI = window.__TAURI__;
+const invoke = (cmd, args) => (TAURI ? TAURI.core.invoke(cmd, args) : Promise.resolve(null));
+const listen = (ev, fn) => { if (TAURI) TAURI.event.listen(ev, fn); };
+
+// UI strings in English (default) and Spanish. The language is chosen in the installer and from the tray menu.
+const TXT = {
+  en: {
+    colors: ['Yellow', 'Pink', 'Mint', 'Sky blue', 'Lilac'],
+    att: { pin: 'Pushpin', tape: 'Tape', clip: 'Paper clip', glue: 'Glue' },
+    attTip: 'Change holder: pushpin, tape, paper clip, glue',
+    newNote: 'New note', lockTip: 'Lock in place', del: 'Delete', delAgain: 'Click again to delete',
+    write: 'Write', click: 'Click', copyText: 'Copy text', pasteEnd: 'Paste at the end',
+    color: 'Color', holder: 'Holder', corner: 'Corner', flat: 'Flat', curlBottom: 'Curled at the bottom', curlTop: 'Curled at the top',
+    front: 'Bring to front', back: 'Send to back', dup: 'Duplicate', lock: 'Lock in place',
+    delNote: 'Delete note', sure: 'Sure? Click again',
+    undo: 'Undo', redo: 'Redo', cut: 'Cut', copy: 'Copy', paste: 'Paste', all: 'Select all', done: 'Done writing',
+    welcome: 'Hi! :)\nDrag me, or\nclick to write.\n\nWin + Alt + N:\nnew note',
+  },
+  es: {
+    colors: ['Amarillo', 'Rosa', 'Menta', 'Celeste', 'Lila'],
+    att: { pin: 'Chinche', tape: 'Cinta', clip: 'Clip', glue: 'Pegamento' },
+    attTip: 'Cambiar sujeción: chinche, cinta, clip, pegamento',
+    newNote: 'Nota nueva', lockTip: 'Fijar en su lugar', del: 'Borrar', delAgain: 'Clic otra vez para borrar',
+    write: 'Escribir', click: 'Clic', copyText: 'Copiar texto', pasteEnd: 'Pegar al final',
+    color: 'Color', holder: 'Sujeción', corner: 'Esquina', flat: 'Plana', curlBottom: 'Despegada abajo', curlTop: 'Despegada arriba',
+    front: 'Traer al frente', back: 'Enviar atrás', dup: 'Duplicar', lock: 'Fijar en su lugar',
+    delNote: 'Borrar nota', sure: '¿Seguro? Clic otra vez',
+    undo: 'Deshacer', redo: 'Rehacer', cut: 'Cortar', copy: 'Copiar', paste: 'Pegar', all: 'Seleccionar todo', done: 'Terminar de escribir',
+    welcome: '¡Hola! :)\nArrastrame, o\nclic para escribir.\n\nWin + Alt + N:\nnota nueva',
+  },
+};
+let L = TXT.en;
+
+// ------------------------------------------------------------------ springs
+class Spring {
+  constructor(x = 0, k = 150, d = 14) { this.x = x; this.v = 0; this.t = x; this.k = k; this.d = d; }
+  step(dt) {
+    const n = Math.max(1, Math.ceil(dt / 0.004)), h = dt / n;
+    for (let i = 0; i < n; i++) { const a = this.k * (this.t - this.x) - this.d * this.v; this.v += a * h; this.x += this.v * h; }
+  }
+  get active() { return Math.abs(this.x - this.t) > 0.01 || Math.abs(this.v) > 0.01; }
+}
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+// ------------------------------------------------------------------ shaders
+const COMMON = `
+precision highp float;
+uniform vec2 uView; uniform float uD;
+uniform vec2 uPos; uniform float uRot; uniform vec2 uTilt; uniform float uLift;
+uniform float uShadow; uniform vec2 uLightOff;
+vec3 rigid(vec3 p) {
+  float cx = cos(uTilt.x), sx = sin(uTilt.x);
+  p = vec3(p.x, p.y * cx - p.z * sx, p.y * sx + p.z * cx);
+  float cy = cos(uTilt.y), sy = sin(uTilt.y);
+  p = vec3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy);
+  float cr = cos(uRot), sr = sin(uRot);
+  p.xy = vec2(p.x * cr - p.y * sr, p.x * sr + p.y * cr);
+  return p + vec3(uPos, uLift);
+}
+vec4 project(vec3 w) {
+  float x = w.x - uView.x * 0.5, y = -(w.y - uView.y * 0.5);
+  float cw = uD - w.z;
+  return vec4(x * 2.0 * uD / uView.x, y * 2.0 * uD / uView.y, -w.z * 0.001 * cw, cw);
+}
+vec3 toShadow(vec3 w) { w.xy += uLightOff * (w.z + 7.0); w.z = 0.0; return w; }
+`;
+
+const PAPER_VS = COMMON + `
+attribute vec2 aUV;
+uniform vec2 uSize; uniform vec2 uAnchor;
+uniform vec4 uCurl;     // dir.xy, amount, radius
+uniform vec2 uCorner;   // corner in uv
+uniform vec4 uWave;     // bend, ripple amplitude, phase, frequency
+varying vec2 vUV; varying vec3 vN; varying vec3 vW; varying float vFold;
+vec3 deform(vec2 uv, out float sFold, out vec3 nrm) {
+  vec3 p = vec3((uv - uAnchor) * uSize, 0.0);
+  float d0 = length(p.xy);
+  vec2 p0 = p.xy;
+  nrm = vec3(0.0, 0.0, 1.0);
+  vec2 C = (uCorner - uAnchor) * uSize;
+  vec2 dir = uCurl.xy;
+  float amt = uCurl.z, R = uCurl.w;
+  vec2 F = C - dir * amt;
+  float s = dot(p.xy - F, dir);
+  sFold = amt > 0.5 ? s : -1000.0;
+  if (amt > 0.5 && s > 0.0) {
+    // Soft curled corner: curvature grows gradually from the fold line (no crease)
+    // and is a bit stronger at the tip, so the corner lifts round instead of folding over.
+    vec2 perp = vec2(-dir.y, dir.x);
+    float q = dot(p.xy - F, perp);
+    float k = (1.0 + 0.40 * (1.0 - clamp(abs(q) / amt, 0.0, 1.0))) / R;
+    float s0 = amt * 0.55;
+    float ds = s / 24.0, xs = 0.0, z = 0.0;
+    for (int i = 0; i < 24; i++) {
+      float sm = (float(i) + 0.5) * ds;
+      float th = sm < s0 ? k * sm * sm / (2.0 * s0) : k * (sm - 0.5 * s0);
+      xs += cos(th) * ds;
+      z += sin(th) * ds;
+    }
+    p.xy += dir * (xs - s);
+    p.z += z;
+    // exact normal of the curved paper: "up" rotated by th around the fold (smooth shading)
+    float thE = s < s0 ? k * s * s / (2.0 * s0) : k * (s - 0.5 * s0);
+    nrm = vec3(-dir * sin(thE), cos(thE));
+  }
+  // bend and air ripples (with their slope, for lighting)
+  float Ls = length(uSize);
+  float t = d0 / Ls;
+  float ph = d0 * uWave.w - uWave.z;
+  p.z += uWave.x * t * t + uWave.y * t * sin(ph);
+  float dh = 2.0 * uWave.x * d0 / (Ls * Ls) + uWave.y / Ls * sin(ph) + uWave.y * t * cos(ph) * uWave.w;
+  vec2 grad = d0 > 0.001 ? dh * p0 / d0 : vec2(0.0);
+  nrm = normalize(nrm + vec3(-grad, 0.0) * nrm.z);
+  return p;
+}
+void main() {
+  float s0;
+  vec3 nl;
+  vec3 p = deform(aUV, s0, nl);
+  vec3 w = rigid(p);
+  vN = rigid(nl) - rigid(vec3(0.0));
+  vUV = aUV; vW = w; vFold = s0;
+  if (uShadow > 0.5) w = toShadow(w);
+  gl_Position = project(w);
+}`;
+
+const PAPER_FS = `
+precision highp float;
+varying vec2 vUV; varying vec3 vN; varying vec3 vW; varying float vFold;
+uniform vec2 uView; uniform float uD; uniform float uShadow;
+uniform vec3 uColor; uniform vec3 uInk; uniform sampler2D uText; uniform float uShowText;
+uniform float uGlue; uniform float uAlpha; uniform vec2 uSize; uniform float uSeed; uniform vec3 uFoil;
+float foilAt(vec2 uv) { vec4 t = texture2D(uText, uv); return t.a > 0.004 ? t.a * clamp(t.r / t.a, 0.0, 1.0) : 0.0; }
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void main() {
+  if (uShadow > 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, uAlpha); return; }
+  vec3 n = normalize(vN);
+  vec3 V = normalize(vec3(uView * 0.5, uD) - vW);
+  bool back = dot(n, V) < 0.0;
+  if (back) n = -n;
+  vec3 L = normalize(vec3(-0.40, -0.55, 0.78));
+  float diff = max(dot(n, L), 0.0);
+  float spec = pow(max(dot(n, normalize(L + V)), 0.0), back ? 22.0 : 36.0);
+  float rim = pow(1.0 - abs(dot(n, V)), 3.0);
+  vec2 px = vUV * uSize;
+  float grain = noise(px * 0.85 + uSeed) * 0.55 + noise(px * 0.22 + uSeed * 3.1) * 0.45;
+  vec3 base = uColor;
+  if (back) {
+    // back of the paper: lighter and slightly glossy
+    base = mix(uColor, vec3(1.0, 0.985, 0.90), 0.26);
+  } else {
+    if (uGlue > 0.5) base *= 1.0 - 0.055 * smoothstep(0.0, 1.2, 34.0 - px.y);
+    base *= 1.035 - 0.07 * (vUV.x + vUV.y) * 0.5;
+    float edge = min(min(px.x, px.y), min(uSize.x - px.x, uSize.y - px.y));
+    base *= 1.0 - 0.06 * (1.0 - smoothstep(0.0, 3.0, edge));
+  }
+  base *= 0.975 + 0.04 * grain;
+  vec3 col = back ? base * (0.80 + 0.26 * diff) + vec3(spec * 0.30 + rim * 0.10)
+                  : base * (0.70 + 0.37 * diff) + vec3(spec * 0.10);
+  if (!back) {
+    // in the texture: black = text ink, white = the moon stamped in metallic foil
+    vec4 t = texture2D(uText, vUV);
+    float foil = foilAt(vUV);
+    float ink = (t.a - foil) * uShowText;
+    col = mix(col, uInk * (0.80 + 0.25 * diff), ink * 0.93);
+    // the stamp presses slightly into the paper: a very thin shadow at the top left
+    float dent = foilAt(vUV + vec2(0.7, 0.9) / uSize) - foil;
+    col *= 1.0 - 0.10 * max(dent, 0.0);
+    // foil: darker at grazing angles, with a glint that slides as the paper moves
+    float glint = pow(max(dot(n, normalize(L + V)), 0.0), 40.0);
+    float sheen = 0.5 + 0.5 * sin((vW.x - vW.y) * 0.03 + dot(n.xy, vec2(9.0, 7.0)));
+    vec3 fc = uFoil * (0.56 + 0.34 * diff + 0.24 * sheen) + vec3(1.0, 0.95, 0.82) * glint * 0.9;
+    col = mix(col, fc, foil);
+  }
+  gl_FragColor = vec4(col * uAlpha, uAlpha);
+}`;
+
+const SPRITE_VS = COMMON + `
+attribute vec2 aUV;
+uniform vec4 uRect; uniform float uZ;
+varying vec2 vUV;
+void main() {
+  vec3 w = rigid(vec3(uRect.xy + aUV * uRect.zw, uZ));
+  vUV = aUV;
+  if (uShadow > 0.5) w = toShadow(w);
+  gl_Position = project(w);
+}`;
+const SPRITE_FS = `
+precision highp float;
+varying vec2 vUV; uniform sampler2D uTex; uniform float uAlpha; uniform float uShadow; uniform float uShadowK;
+void main() {
+  vec4 t = texture2D(uTex, vUV);
+  if (uShadow > 0.5) gl_FragColor = vec4(0.0, 0.0, 0.0, t.a * uAlpha * uShadowK);
+  else gl_FragColor = t * uAlpha;
+}`;
+
+// 3D pushpin: a lathe mesh (a rotated profile) with red plastic and a steel needle.
+const PIN_VS = COMMON + `
+attribute vec3 aPos; attribute vec3 aNrm;
+uniform vec3 uAxis; uniform vec3 uTip; uniform float uScale;
+varying vec3 vN; varying vec3 vW; varying float vH;
+void main() {
+  vec3 zA = normalize(uAxis);
+  vec3 xA = normalize(cross(vec3(0.0, 1.0, 0.0), zA));
+  vec3 yA = cross(zA, xA);
+  vec3 lp = uTip + (xA * aPos.x + yA * aPos.y + zA * aPos.z) * uScale;
+  vec3 ln = xA * aNrm.x + yA * aNrm.y + zA * aNrm.z;
+  vec3 w = rigid(lp);
+  vN = rigid(ln) - rigid(vec3(0.0));
+  vW = w; vH = aPos.z;
+  if (uShadow > 0.5) w = toShadow(w);
+  gl_Position = project(w);
+}`;
+const PIN_FS = `
+precision highp float;
+varying vec3 vN; varying vec3 vW; varying float vH;
+uniform vec2 uView; uniform float uD; uniform float uShadow; uniform float uAlpha;
+void main() {
+  if (uShadow > 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, uAlpha); return; }
+  vec3 n = normalize(vN);
+  vec3 V = normalize(vec3(uView * 0.5, uD) - vW);
+  if (dot(n, V) < 0.0) n = -n;
+  vec3 L = normalize(vec3(-0.40, -0.55, 0.78));
+  vec3 Hh = normalize(L + V);
+  float diff = max(dot(n, L), 0.0);
+  float ndv = max(dot(n, V), 0.0);
+  float rim = pow(1.0 - ndv, 3.0);
+  vec3 col;
+  if (vH < 9.9) {
+    // steel: cool reflection, lit by the bright environment above
+    float sp = pow(max(dot(n, Hh), 0.0), 70.0);
+    float env = 0.5 + 0.5 * n.y * -1.0;
+    col = vec3(0.50, 0.52, 0.56) * (0.35 + 0.55 * diff) + vec3(0.25) * env + vec3(sp) * 1.1;
+  } else {
+    // glossy red plastic
+    float sp = pow(max(dot(n, Hh), 0.0), 55.0);
+    float sp2 = pow(max(dot(n, Hh), 0.0), 8.0);
+    col = vec3(0.78, 0.04, 0.07) * (0.22 + 0.92 * diff) + vec3(1.0, 0.92, 0.92) * sp * 0.95
+        + vec3(0.9, 0.2, 0.2) * sp2 * 0.10 + vec3(0.55, 0.02, 0.04) * rim * 0.45;
+  }
+  gl_FragColor = vec4(col * uAlpha, uAlpha);
+}`;
+
+const QUAD_VS = `
+attribute vec2 aPos; varying vec2 vUV;
+void main() { vUV = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+const BLUR_FS = `
+precision mediump float;
+varying vec2 vUV; uniform sampler2D uTex; uniform vec2 uDir;
+void main() {
+  float w0 = 0.227027, w1 = 0.1945946, w2 = 0.1216216, w3 = 0.054054, w4 = 0.016216;
+  vec4 c = texture2D(uTex, vUV) * w0;
+  c += (texture2D(uTex, vUV + uDir) + texture2D(uTex, vUV - uDir)) * w1;
+  c += (texture2D(uTex, vUV + uDir * 2.0) + texture2D(uTex, vUV - uDir * 2.0)) * w2;
+  c += (texture2D(uTex, vUV + uDir * 3.0) + texture2D(uTex, vUV - uDir * 3.0)) * w3;
+  c += (texture2D(uTex, vUV + uDir * 4.0) + texture2D(uTex, vUV - uDir * 4.0)) * w4;
+  gl_FragColor = c;
+}`;
+const COMP_FS = `
+precision mediump float;
+varying vec2 vUV; uniform sampler2D uTex; uniform float uStrength; uniform vec3 uShadowColor;
+void main() { float a = texture2D(uTex, vUV).a * uStrength; gl_FragColor = vec4(uShadowColor * a, a); }`;
+
+function compile(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) + '\n' + src);
+  return s;
+}
+function program(vs, fs) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {};
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name; u[name] = gl.getUniformLocation(p, name); }
+  return { p, u, a: (name) => gl.getAttribLocation(p, name) };
+}
+const P_PAPER = program(PAPER_VS, PAPER_FS);
+const P_SPRITE = program(SPRITE_VS, SPRITE_FS);
+const P_PIN = program(PIN_VS, PIN_FS);
+const P_BLUR = program(QUAD_VS, BLUR_FS);
+const P_COMP = program(QUAD_VS, COMP_FS);
+
+// ------------------------------------------------------------------ geometry
+const gridUV = [], gridIdx = [];
+for (let j = 0; j <= GRID; j++) for (let i = 0; i <= GRID; i++) gridUV.push(i / GRID, j / GRID);
+for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) {
+  const a = j * (GRID + 1) + i, b = a + 1, c = a + GRID + 1, d = c + 1;
+  gridIdx.push(a, c, b, b, c, d);
+}
+const bufGrid = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, bufGrid);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(gridUV), gl.STATIC_DRAW);
+const bufIdx = gl.createBuffer();
+gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufIdx);
+gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(gridIdx), gl.STATIC_DRAW);
+const bufQuadUV = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, bufQuadUV);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+// Pushpin profile [height, radius] from the needle tip upwards (in px).
+const PIN_PROFILE = [
+  [0, 0], [0.5, 0.3], [1.6, 0.62], [9.0, 0.62], [9.6, 0.9],           // steel needle
+  [10.0, 2.6], [10.5, 3.9], [11.3, 4.4], [12.2, 4.3], [13.0, 3.7],      // flared base
+  [15.5, 3.1], [19.0, 2.9], [21.5, 3.1],                                 // neck
+  [22.6, 4.6], [23.4, 7.2], [24.2, 8.6], [25.4, 9.3], [27.0, 9.5],       // head
+  [28.8, 9.4], [30.2, 9.0], [31.4, 8.0], [32.3, 6.4], [32.9, 4.4], [33.2, 2.2], [33.3, 0],
+];
+const pinMesh = (() => {
+  const SEG = 40, pos = [], nrm = [], idx = [];
+  const P = PIN_PROFILE;
+  for (let i = 0; i < P.length; i++) {
+    const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)];
+    let th = b[0] - a[0], tr = b[1] - a[1];  // profile tangent
+    const len = Math.hypot(th, tr) || 1;
+    const nr = th / len, nh = -tr / len;      // normal: (radial, axial)
+    for (let j = 0; j <= SEG; j++) {
+      const ang = j / SEG * Math.PI * 2, c = Math.cos(ang), s = Math.sin(ang);
+      pos.push(P[i][1] * c, P[i][1] * s, P[i][0]);
+      nrm.push(nr * c, nr * s, nh);
+    }
+  }
+  for (let i = 0; i < P.length - 1; i++) for (let j = 0; j < SEG; j++) {
+    const a = i * (SEG + 1) + j, b = a + 1, c = a + SEG + 1, d = c + 1;
+    idx.push(a, c, b, b, c, d);
+  }
+  const mk = (arr, T, target) => { const b = gl.createBuffer(); gl.bindBuffer(target, b); gl.bufferData(target, new T(arr), gl.STATIC_DRAW); return b; };
+  return { pos: mk(pos, Float32Array, gl.ARRAY_BUFFER), nrm: mk(nrm, Float32Array, gl.ARRAY_BUFFER),
+           idx: mk(idx, Uint16Array, gl.ELEMENT_ARRAY_BUFFER), count: idx.length };
+})();
+
+const bufFull = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, bufFull);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+// ------------------------------------------------------------------ textures
+function texFromCanvas(c, tex) {
+  tex = tex || gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return tex;
+}
+const SPR = 3;  // sprite resolution multiplier
+function spriteCanvas(w, h, draw) {
+  const c = document.createElement('canvas');
+  c.width = w * SPR; c.height = h * SPR;
+  const x = c.getContext('2d');
+  x.scale(SPR, SPR);
+  draw(x);
+  return { tex: texFromCanvas(c), w, h };
+}
+
+// Metal paper clip (reference point: top center).
+const SPR_CLIP = spriteCanvas(40, 88, (x) => {
+  x.translate(20, 6); x.rotate(-0.16); x.scale(1.65, 1.65); x.translate(-7, 0);
+  const path = () => {
+    x.beginPath();
+    x.moveTo(5, 32); x.lineTo(5, 9); x.arc(8.5, 9, 3.5, Math.PI, 0); x.lineTo(12, 40);
+    x.arc(6, 40, 6, 0, Math.PI); x.lineTo(0, 7); x.arc(7, 7, 7, Math.PI, 0); x.lineTo(14, 30);
+  };
+  x.lineCap = 'round'; x.lineJoin = 'round';
+  path(); x.strokeStyle = '#7d848e'; x.lineWidth = 2.3; x.stroke();
+  path(); x.strokeStyle = '#c3c8cf'; x.lineWidth = 1.4; x.stroke();
+  x.translate(-0.35, -0.35);
+  path(); x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 0.55; x.stroke();
+});
+
+// Clear tape with cut edges (one texture per tilt angle).
+const tapeCache = new Map();
+function tapeSprite(tilt) {
+  if (tapeCache.has(tilt)) return tapeCache.get(tilt);
+  const s = spriteCanvas(120, 56, (x) => {
+    x.translate(60, 28); x.rotate(tilt * Math.PI / 180);
+    const w = 96, h = 30, tz = 3;
+    x.beginPath();
+    x.moveTo(-w / 2, -h / 2); x.lineTo(w / 2, -h / 2);
+    for (let i = 1; i <= 7; i++) x.lineTo(w / 2 + (i % 2 ? -tz : 0), -h / 2 + h * i / 7);
+    x.lineTo(-w / 2, h / 2);
+    for (let i = 6; i >= 1; i--) x.lineTo(-w / 2 + (i % 2 ? tz : 0), -h / 2 + h * i / 7);
+    x.closePath();
+    const g = x.createLinearGradient(0, -h / 2, 0, h / 2);
+    g.addColorStop(0, 'rgba(255,255,252,.66)'); g.addColorStop(0.5, 'rgba(246,246,240,.50)'); g.addColorStop(1, 'rgba(236,236,228,.56)');
+    x.fillStyle = g; x.fill();
+    x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = 0.8; x.stroke();
+    x.fillStyle = 'rgba(255,255,255,.35)';
+    x.fillRect(-w / 2 + 4, -h / 2 + 2, w - 8, 6);
+  });
+  tapeCache.set(tilt, s);
+  return s;
+}
+
+// Each note's text is drawn into a texture, so it deforms together with the paper.
+const measureCtx = document.createElement('canvas').getContext('2d');
+function wrapLines(ctx, text, maxW) {
+  const out = [];
+  for (const para of text.split('\n')) {
+    let line = '';
+    for (const wd of para.split(/(\s+)/)) {
+      if (!wd) continue;
+      const test = line + wd;
+      if (ctx.measureText(test).width <= maxW) { line = test; continue; }
+      if (/^\s+$/.test(wd)) { out.push(line); line = ''; continue; }
+      if (line.trim()) { out.push(line.replace(/\s+$/, '')); line = ''; }
+      let part = '';
+      for (const ch of wd) {
+        if (ctx.measureText(part + ch).width > maxW && part) { out.push(part); part = ch; } else part += ch;
+      }
+      line = part;
+    }
+    out.push(line);
+  }
+  return out;
+}
+// Each note's little moon: stamped in metallic foil on the top margin, away from
+// the text and the holder. Phase, tilt, size and sparkles come from the note's seed:
+// no two are alike, and each note always keeps its own.
+function seeded(s) {
+  let a = (Math.floor(s * 1e6) >>> 0) || 1;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), a | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function moonSpot(n) {
+  if (n.corner !== 'tl') return 'tl';   // top left, unless that corner is curled
+  if (n.att !== 'clip') return 'tr';    // otherwise top right (unless the clip is there)
+  return 'bl';
+}
+function sparkle(x, px, py, s) {
+  x.beginPath();
+  x.moveTo(px, py - s);
+  x.quadraticCurveTo(px, py, px + s, py);
+  x.quadraticCurveTo(px, py, px, py + s);
+  x.quadraticCurveTo(px, py, px - s, py);
+  x.quadraticCurveTo(px, py, px, py - s);
+  x.fill();
+}
+function drawMoon(x, n) {
+  const R = seeded(n.seed + 7.31);
+  const r = 7 + R() * 3.5;
+  // phase (0 and 1 = new, 0.5 = full): usually a crescent, sometimes a quarter, rarely gibbous
+  const pr = R(), side = R() < 0.5;
+  const ph = pr < 0.62 ? 0.07 + pr / 0.62 * 0.13 : pr < 0.88 ? 0.21 + (pr - 0.62) / 0.26 * 0.08 : 0.30 + (pr - 0.88) / 0.12 * 0.10;
+  const phase = side ? ph : 1 - ph;
+  const spot = moonSpot(n), right = spot === 'tr', bottom = spot === 'bl';
+  const cx = right ? n.w - PADX - r - 2 : PADX + r + 2;
+  const cy = bottom ? n.h - 22 : 25 + (R() - 0.5) * 5;
+  x.save();
+  x.fillStyle = x.strokeStyle = '#fff';
+  x.translate(cx, cy);
+  x.rotate((R() - 0.5) * 0.9);
+  // the whole disc, just a thin ring
+  x.globalAlpha = 0.6; x.lineWidth = 0.7;
+  x.beginPath(); x.arc(0, 0, r, 0, Math.PI * 2); x.stroke();
+  // the lit part
+  x.globalAlpha = 1;
+  const k = Math.cos(phase * Math.PI * 2), s = phase < 0.5 ? 1 : -1, t = k > 0 ? s : -s;
+  x.beginPath();
+  x.arc(0, 0, r, -Math.PI / 2, Math.PI / 2, s < 0);
+  x.ellipse(0, 0, Math.max(0.01, r * Math.abs(k)), r, 0, Math.PI / 2, -Math.PI / 2, t === 1);
+  x.fill();
+  x.restore();
+  // sparkles towards the middle of the note: one star and one or two dots
+  x.save();
+  x.fillStyle = '#fff';
+  const dir = right ? -1 : 1, count = 1 + Math.floor(R() * 2.4);
+  const y0 = bottom ? n.h - 40 : 8, y1 = bottom ? n.h - 6 : 44;
+  for (let i = 0; i < count; i++) {
+    const px = cx + dir * (r + 8 + i * 11 + R() * 7);
+    const py = clamp(cy + (R() - 0.5) * 24, y0, y1);
+    if (i === 0) sparkle(x, px, py, 3 + R() * 1.6);
+    else { x.globalAlpha = 0.85; x.beginPath(); x.arc(px, py, 0.75 + R() * 0.45, 0, Math.PI * 2); x.fill(); }
+  }
+  x.restore();
+}
+function renderText(n) {
+  const S = 2;
+  const c = n.textCanvas || (n.textCanvas = document.createElement('canvas'));
+  c.width = n.w * S; c.height = n.h * S;
+  const x = c.getContext('2d');
+  x.scale(S, S);
+  x.font = FONT;
+  x.fillStyle = '#000';
+  // Same as a CSS line box: glyphs are centered in their line using the font's height,
+  // so the caret of the (invisible) textarea lands exactly on the drawn letters.
+  x.textBaseline = 'alphabetic';
+  const m = x.measureText('Hg'), A = m.fontBoundingBoxAscent || 22, Dd = m.fontBoundingBoxDescent || 8;
+  const base = (LINE - (A + Dd)) / 2 + A;
+  const lines = wrapLines(x, n.text, n.w - PADX * 2);
+  lines.forEach((l, i) => {
+    if (PADY + (i + 0.5) * LINE < n.h - 12) x.fillText(l, PADX, PADY + i * LINE + base);
+  });
+  drawMoon(x, n);
+  n.tex = texFromCanvas(c, n.tex);
+  n.texDirty = false;
+}
+
+// ------------------------------------------------------------------ shadow framebuffers
+let W = 0, H = 0, DPR = 1, D = 1000, fbA, fbB, fbW = 1, fbH = 1;
+function makeFB(w, h) {
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const fb = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return { fb, tex };
+}
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+  D = (H / 2) / Math.tan((28 * Math.PI / 180) / 2);
+  fbW = Math.max(1, Math.round(canvas.width / 4)); fbH = Math.max(1, Math.round(canvas.height / 4));
+  if (fbA) { gl.deleteTexture(fbA.tex); gl.deleteFramebuffer(fbA.fb); gl.deleteTexture(fbB.tex); gl.deleteFramebuffer(fbB.fb); }
+  fbA = makeFB(fbW, fbH); fbB = makeFB(fbW, fbH);
+  wake();
+}
+
+// ------------------------------------------------------------------ notes
+let notes = [], nextId = 1, maxZ = 1;
+function makeNote(o) {
+  const n = Object.assign({
+    id: nextId++, x: 0, y: 0, w: NOTE_SIZE, h: NOTE_SIZE, color: 0, att: 'tape', corner: 'none', text: '', locked: false,
+    z: ++maxZ, tilt: Math.round(rnd(-4, 4)), seed: rnd(0, 100),
+  }, o);
+  nextId = Math.max(nextId, n.id + 1);
+  maxZ = Math.max(maxZ, n.z);
+  n.rot = 0; n.om = 0; n.rest = 0;
+  n.vx = 0; n.vy = 0; n.ax = 0; n.ay = 0;
+  // soft, well-damped springs: the paper moves calmly, without jerks
+  n.tiltX = new Spring(0, 45, 12); n.tiltY = new Spring(0, 45, 12);
+  n.lift = new Spring(0, 90, 15); n.bend = new Spring(0, 40, 10);
+  n.flut = new Spring(0, 30, 9); n.phase = 0;
+  n.curl = new Spring(restCurl(n), 60, 10);
+  n.attDrop = new Spring(1, 110, 12);
+  n.alpha = 1; n.dying = false; n.dieT = 0; n.hover = 0;
+  n.texDirty = true;
+  // bh = height chosen by the user; h = visible height (grows when the text doesn't fit)
+  n.bh = n.bh || n.h;
+  setSize(n, n.w, fitHeight(n));
+  return n;
+}
+
+// ------------------------------------------------------------------ size
+const MIN_W = 180, MAX_W = 560, MIN_H = 160, MAX_H = 900;
+// Height the text needs to fit entirely on the paper.
+function needH(n) {
+  const txt = editing === n ? editor.value : n.text;
+  const key = n.w + '|' + n.att + n.corner + '|' + txt;
+  if (n.needKey !== key) {
+    measureCtx.font = FONT;
+    const lines = txt ? wrapLines(measureCtx, txt, n.w - PADX * 2).length : 0;
+    // a bottom margin, like real paper
+    n.need = PADY + lines * LINE + 26 + (moonSpot(n) === 'bl' ? 26 : 0);
+    n.needKey = key;
+  }
+  return n.need;
+}
+function fitHeight(n) { return clamp(Math.max(n.bh, needH(n)), MIN_H, Math.max(MAX_H, n.bh)); }
+// Resize without moving the top-left corner.
+function setSize(n, w, h) {
+  if (w === n.w && h === n.h) return;
+  const [ax, ay] = anchorOf(n);
+  const dx = ax * (w - n.w), dy = ay * (h - n.h);
+  const c = Math.cos(n.rot), s = Math.sin(n.rot);
+  n.x += dx * c - dy * s; n.y += dx * s + dy * c;
+  n.w = w; n.h = h;
+  n.texDirty = true;
+}
+// The paper smoothly grows (or shrinks back) to the height it needs. When you type in a note
+// near the bottom of the screen, it moves up a little to make room.
+function growNote(n, dt) {
+  if (resizing && resizing.note === n) return false;
+  const [, ay] = anchorOf(n);
+  const goal = fitHeight(n), k = 1 - Math.exp(-dt * 9);
+  let moving = false;
+  if (editing === n && needH(n) > n.bh) {
+    const top = n.y - ay * n.h, room = H - 14 - top;
+    if (goal > room && top > 10) { n.y -= Math.min(goal - room, top - 10) * k; moving = true; }
+  }
+  const h = Math.min(goal, Math.max(n.bh, H - 24));
+  if (Math.abs(h - n.h) > 0.4) { setSize(n, n.w, n.h + (h - n.h) * k); moving = true; }
+  else if (h !== n.h) setSize(n, n.w, h);
+  return moving;
+}
+function restCurl(n) { return n.corner === 'none' ? 0 : Math.round(n.w * 0.21); }
+function anchorOf(n) { return ANCHOR[n.att]; }
+
+// Keep every note on screen (the monitor changed, or it was dropped over the taskbar).
+function keepInside(n) {
+  const [ax, ay] = anchorOf(n);
+  const left = n.x - ax * n.w, top = n.y - ay * n.h;
+  const nl = clamp(left, 60 - n.w, W - 60), nt = clamp(top, 8, H - 70);
+  n.x += nl - left; n.y += nt - top;
+}
+
+// First run: a welcome note in the middle.
+function welcome() {
+  const n = makeNote({ att: 'pin', corner: 'br', w: 280, h: 280,
+    text: L.welcome });
+  const [ax, ay] = anchorOf(n);
+  n.x = W / 2 - (0.5 - ax) * n.w;
+  n.y = H / 2 - (0.5 - ay) * n.h;
+  return [n];
+}
+
+// Saved to %APPDATA%\MoonNotes\notes.json (written by the Windows side).
+function snapshot() {
+  return JSON.stringify(notes.filter((n) => !n.dying).map((n) => ({
+    id: n.id, x: Math.round(n.x * 10) / 10, y: Math.round(n.y * 10) / 10, w: n.w, h: Math.round(n.h), bh: n.bh, color: n.color, att: n.att,
+    corner: n.corner, text: n.text, locked: n.locked, z: n.z, tilt: n.tilt, seed: n.seed,
+  })));
+}
+function saveNow() {
+  clearTimeout(save.t);
+  return invoke('save_notes', { data: snapshot() }).catch(() => {});
+}
+function save() {
+  clearTimeout(save.t);
+  save.t = setTimeout(saveNow, 300);
+}
+async function load() {
+  let json = null;
+  try { json = await invoke('load_notes'); } catch (e) { /* no notes yet */ }
+  if (json) {
+    try {
+      const data = JSON.parse(json);
+      if (Array.isArray(data)) return data.map((o) => makeNote(o));
+    } catch (e) { /* corrupt file: start over */ }
+  }
+  return null;
+}
+
+// New note: drops in from above, fluttering, and settles with a bounce.
+function spawnNote(px, py, from) {
+  const r = Math.random();
+  const att = r < 0.35 ? 'tape' : r < 0.6 ? 'pin' : r < 0.82 ? 'clip' : 'glue';
+  const c = Math.random();
+  const corner = c < 0.45 ? 'br' : c < 0.65 ? 'tl' : 'none';
+  const n = makeNote({ att, corner, color: from ? from.color : 0 });
+  const [ax, ay] = anchorOf(n);
+  n.x = clamp(px - (0.5 - ax) * n.w, 40, W - 40);
+  n.y = clamp(py - (0.5 - ay) * n.h, 20, H - 80);
+  n.lift.x = 320; n.lift.t = 0; n.lift.k = 45; n.lift.d = 9;
+  n.om = rnd(-2.5, 2.5);
+  n.flut.x = 9; n.bend.x = 40;
+  n.curl.x = 0;
+  n.alpha = 0; n.appear = 0;
+  n.attDrop.x = 0;
+  notes.push(n);
+  save();
+  wake();
+  return n;
+}
+
+function setAtt(n, att) {
+  // keep the paper where it is on screen when the anchor point changes
+  const [ax0, ay0] = anchorOf(n), [ax1, ay1] = ANCHOR[att];
+  const dx = (ax1 - ax0) * n.w, dy = (ay1 - ay0) * n.h;
+  const c = Math.cos(n.rot), s = Math.sin(n.rot);
+  n.x += dx * c - dy * s; n.y += dx * s + dy * c;
+  n.att = att;
+  n.texDirty = true;  // the little moon may move
+  n.attDrop.x = 0; n.attDrop.v = 0; n.attDrop.t = 1;
+  n.om += rnd(-0.7, 0.7);
+  save(); wake();
+}
+
+// Deleted notes are kept while the app is running, in case you change your mind: Ctrl+Z.
+const trash = [];
+function deleteNote(n) {
+  if (editing === n) stopEdit();
+  trash.push({ id: n.id, x: n.x, y: n.y, w: n.w, h: n.h, bh: n.bh, color: n.color, att: n.att, corner: n.corner,
+    text: n.text, locked: n.locked, tilt: n.tilt, seed: n.seed });
+  if (trash.length > 30) trash.shift();
+  clearConfirm();
+  n.dying = true; n.dieT = 0;
+  if (n.corner === 'none') n.corner = 'br';
+  n.fvx = rnd(-60, 60); n.fvy = -120; n.fspin = rnd(-2.5, 2.5);
+  hideToolbar(true);
+  save(); wake();
+}
+
+// Brings back the last deleted note: it drops back into place.
+function restoreNote() {
+  const d = trash.pop();
+  if (!d) return;
+  const n = makeNote(Object.assign({}, d, { z: maxZ + 1 }));
+  n.lift.x = 240; n.lift.t = 0; n.lift.k = 45; n.lift.d = 9;
+  n.om = rnd(-1.5, 1.5); n.flut.x = 7; n.bend.x = 25;
+  n.alpha = 0; n.appear = 0; n.attDrop.x = 0;
+  notes.push(n);
+  keepInside(n);
+  save(); wake();
+}
+
+// ------------------------------------------------------------------ physics
+const G = 1500;  // gravity while the note is held (px/s²)
+function updateNote(n, dt) {
+  const [ax, ay] = anchorOf(n);
+  const dragging = drag && drag.note === n && drag.moved && !n.locked;
+
+  if (n.appear !== undefined && n.appear < 0) {  // waiting for its turn to drop
+    n.appear += dt / 0.25;
+    n.alpha = 0;
+    return true;
+  }
+  if (n.appear !== undefined) {
+    n.appear += dt / 0.25;
+    n.alpha = clamp(n.appear, 0, 1);
+    if (n.appear >= 1) delete n.appear;
+  }
+
+  if (n.dying) {
+    n.dieT += dt;
+    const diag = Math.hypot(n.w, n.h);
+    n.curl.t = diag * 1.15; n.curl.k = 45; n.curl.d = 9;
+    if (n.dieT > 0.32) {
+      n.fvy += 2400 * dt;
+      n.x += n.fvx * dt; n.y += n.fvy * dt;
+      n.rot += n.fspin * dt;
+      n.lift.t = 140;
+      n.flut.t = 10; n.phase += dt * 14;
+    }
+    n.alpha = clamp(1 - (n.dieT - 0.55) / 0.6, 0, 1);
+    n.curl.step(dt); n.lift.step(dt); n.flut.step(dt);
+    return true;
+  }
+
+  const grew = growNote(n, dt);
+
+  // velocity and acceleration of the point being held
+  if (dragging) {
+    const ivx = (drag.tx - drag.lx) / dt, ivy = (drag.ty - drag.ly) / dt;
+    drag.lx = drag.tx; drag.ly = drag.ty;
+    // heavy filtering: mouse events arrive in bursts and must not shake the paper
+    const k = 1 - Math.exp(-dt * 7);
+    const nvx = n.vx + (ivx - n.vx) * k, nvy = n.vy + (ivy - n.vy) * k;
+    const ka = 1 - Math.exp(-dt * 4);
+    n.ax += ((nvx - n.vx) / dt - n.ax) * ka;
+    n.ay += ((nvy - n.vy) / dt - n.ay) * ka;
+    n.vx = nvx; n.vy = nvy;
+    n.ax = clamp(n.ax, -9000, 9000); n.ay = clamp(n.ay, -9000, 9000);
+  } else {
+    const f = Math.exp(-dt * 5);
+    n.vx *= f; n.vy *= f; n.ax *= f; n.ay *= f;
+  }
+
+  // pendulum: hangs from the grab point (or from the anchor when released)
+  const comX = (0.5 - ax) * n.w, comY = (0.5 - ay) * n.h;
+  const piv = dragging ? drag.grab : [0, 0];
+  const cX = comX - piv[0], cY = comY - piv[1];
+  const I = Math.max(cX * cX + cY * cY, 3600);
+  const gF = dragging ? clamp(cY / 70, 0, 1) : 0;  // grabbed from below, it doesn't flip over
+  const steps = Math.max(1, Math.ceil(dt / 0.004)), h = dt / steps;
+  for (let i = 0; i < steps; i++) {
+    const c = Math.cos(n.rot), s = Math.sin(n.rot);
+    const rx = cX * c - cY * s, ry = cX * s + cY * c;
+    let acc;
+    if (dragging) acc = (G * gF * rx + 0.5 * (ry * n.ax - rx * n.ay)) / I - 6 * (n.rot - n.rest) - 4.5 * n.om;
+    else acc = -48 * (n.rot - n.rest) - 7.5 * n.om;  // swings slowly back to rest
+    n.om += acc * h;
+    n.rot += n.om * h;
+  }
+  n.rot = clamp(n.rot, n.rest - 0.7, n.rest + 0.7);
+  if (dragging) {
+    const c = Math.cos(n.rot), s = Math.sin(n.rot), g = drag.grab;
+    n.x = drag.tx - (g[0] * c - g[1] * s);
+    n.y = drag.ty - (g[0] * s + g[1] * c);
+  }
+
+  // air: 3D tilt, bend and ripples depending on speed
+  const sp = Math.hypot(n.vx, n.vy);
+  n.tiltY.t = clamp(-n.vx * 0.00016, -0.28, 0.28);
+  n.tiltX.t = clamp(n.vy * 0.00016, -0.28, 0.28);
+  n.bend.t = Math.min(sp * 0.008, 26);
+  n.flut.t = Math.min(sp * 0.0022, 3.5);
+  n.phase += dt * (5 + sp * 0.002);
+  n.lift.t = dragging ? 28 : 0;
+  n.curl.t = restCurl(n) + (n.corner !== 'none' ? n.hover * 12 + (dragging ? 10 + Math.min(sp * 0.006, 16) : 0) : 0);
+  n.hover += ((hoverNote === n && !drag ? 1 : 0) - n.hover) * (1 - Math.exp(-dt * 6));
+
+  for (const s of [n.tiltX, n.tiltY, n.lift, n.bend, n.flut, n.curl, n.attDrop]) s.step(dt);
+
+  return dragging || grew || n.appear !== undefined || Math.abs(n.om) > 0.004 || Math.abs(n.rot - n.rest) > 0.002 ||
+    n.tiltX.active || n.tiltY.active || n.lift.active || n.bend.active || n.flut.active || n.curl.active ||
+    n.attDrop.active || Math.abs(n.hover - (hoverNote === n ? 1 : 0)) > 0.01 || sp > 1;
+}
+
+// ------------------------------------------------------------------ drawing
+function setRigid(prog, n) {
+  const u = prog.u;
+  gl.uniform2f(u.uView, W, H);
+  gl.uniform1f(u.uD, D);
+  gl.uniform2f(u.uPos, n.x, n.y);
+  gl.uniform1f(u.uRot, n.rot);
+  gl.uniform2f(u.uTilt, n.tiltX.x, n.tiltY.x);
+  gl.uniform1f(u.uLift, Math.max(n.lift.x, -3));
+  gl.uniform2f(u.uLightOff, LIGHT_OFF[0], LIGHT_OFF[1]);
+}
+
+function curlParams(n) {
+  if (n.corner === 'none') return { dir: [0.7071, 0.7071], corner: [1, 1], amt: 0, R: 10 };
+  const amt = Math.max(0, n.curl.x);
+  const R = clamp(amt * 0.42, 12, 70);
+  return n.corner === 'br' ? { dir: [0.7071, 0.7071], corner: [1, 1], amt, R } : { dir: [-0.7071, -0.7071], corner: [0, 0], amt, R };
+}
+
+function drawPaper(n, shadow) {
+  const P = P_PAPER, u = P.u;
+  gl.useProgram(P.p);
+  setRigid(P, n);
+  const [ax, ay] = anchorOf(n);
+  const cp = curlParams(n);
+  gl.uniform2f(u.uSize, n.w, n.h);
+  gl.uniform2f(u.uAnchor, ax, ay);
+  gl.uniform4f(u.uCurl, cp.dir[0], cp.dir[1], cp.amt, cp.R);
+  gl.uniform2f(u.uCorner, cp.corner[0], cp.corner[1]);
+  gl.uniform4f(u.uWave, n.bend.x, n.flut.x, n.phase, 0.024);
+  gl.uniform1f(u.uShadow, shadow ? 1 : 0);
+  gl.uniform1f(u.uAlpha, n.alpha);
+  if (!shadow) {
+    const col = COLORS[n.color];
+    gl.uniform3f(u.uColor, col.paper[0] / 255, col.paper[1] / 255, col.paper[2] / 255);
+    gl.uniform3f(u.uInk, col.ink[0] / 255, col.ink[1] / 255, col.ink[2] / 255);
+    gl.uniform1f(u.uShowText, 1);  // also while typing: the lettering always looks the same
+    gl.uniform1f(u.uGlue, n.att === 'glue' ? 1 : 0);
+    gl.uniform1f(u.uSeed, n.seed);
+    gl.uniform3f(u.uFoil, col.foil[0] / 255, col.foil[1] / 255, col.foil[2] / 255);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, n.tex);
+    gl.uniform1i(u.uText, 0);
+  }
+  const a = P.a('aUV');
+  gl.bindBuffer(gl.ARRAY_BUFFER, bufGrid);
+  gl.enableVertexAttribArray(a);
+  gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufIdx);
+  gl.drawElements(gl.TRIANGLES, gridIdx.length, gl.UNSIGNED_SHORT, 0);
+}
+
+function drawSprite(n, spr, rect, z, alpha, shadow, shadowK = 1) {
+  const P = P_SPRITE, u = P.u;
+  gl.useProgram(P.p);
+  setRigid(P, n);
+  gl.uniform4f(u.uRect, rect[0], rect[1], rect[2], rect[3]);
+  gl.uniform1f(u.uZ, z);
+  gl.uniform1f(u.uAlpha, alpha);
+  gl.uniform1f(u.uShadow, shadow ? 1 : 0);
+  gl.uniform1f(u.uShadowK, shadowK);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, spr.tex);
+  gl.uniform1i(u.uTex, 0);
+  const a = P.a('aUV');
+  gl.bindBuffer(gl.ARRAY_BUFFER, bufQuadUV);
+  gl.enableVertexAttribArray(a);
+  gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+// Pushpin: the needle tip enters the paper at the anchor point; the axis leans
+// up and to the left (towards the light).
+const PIN_AXIS = (() => { const v = [-0.30, -0.37, 0.88], l = Math.hypot(...v); return v.map((c) => c / l); })();
+function drawPin(n, shadow, air, a) {
+  const P = P_PIN, u = P.u;
+  gl.useProgram(P.p);
+  setRigid(P, n);
+  gl.uniform3f(u.uAxis, PIN_AXIS[0], PIN_AXIS[1], PIN_AXIS[2]);
+  gl.uniform3f(u.uTip, PIN_AXIS[0] * air, PIN_AXIS[1] * air, -2.5 + PIN_AXIS[2] * air);
+  gl.uniform1f(u.uScale, n.w / 290 * 1.65);
+  gl.uniform1f(u.uShadow, shadow ? 1 : 0);
+  gl.uniform1f(u.uAlpha, a);
+  const ap = P.a('aPos'), an = P.a('aNrm');
+  gl.bindBuffer(gl.ARRAY_BUFFER, pinMesh.pos);
+  gl.enableVertexAttribArray(ap);
+  gl.vertexAttribPointer(ap, 3, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, pinMesh.nrm);
+  gl.enableVertexAttribArray(an);
+  gl.vertexAttribPointer(an, 3, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pinMesh.idx);
+  if (!shadow) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); }
+  gl.drawElements(gl.TRIANGLES, pinMesh.count, gl.UNSIGNED_SHORT, 0);
+  gl.disable(gl.DEPTH_TEST);
+  gl.disableVertexAttribArray(an);
+}
+
+// The holder (pin, tape or clip) drops into place when it changes.
+function attachmentAlpha(n) {
+  let a = n.alpha * clamp(n.attDrop.x * 2, 0, 1);
+  if (n.dying) a *= clamp(1 - n.dieT / 0.25, 0, 1);  // when the note is torn off, the holder vanishes right away
+  return a;
+}
+function drawAttachment(n, shadow) {
+  const air = (1 - n.attDrop.x) * 170;
+  const a = attachmentAlpha(n);
+  if (a <= 0.01) return;
+  if (n.att === 'pin') drawPin(n, shadow, air, a);
+  else if (n.att === 'tape') { const t = tapeSprite(n.tilt); drawSprite(n, t, [-60, -26, 120, 56], 1.5 + air, a, shadow, 0.18); }
+  else if (n.att === 'clip') drawSprite(n, SPR_CLIP, [-20, -32, 40, 88], 5 + air, a, shadow, 0.55);
+}
+
+// Soft shadow: silhouette → blur → composited over what is already drawn.
+function softShadow(draw, spread, strength) {
+  gl.disable(gl.DEPTH_TEST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbA.fb);
+  gl.viewport(0, 0, fbW, fbH);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  // unbind the previous shadow texture: rendering into a bound texture is not allowed
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  draw();
+  gl.useProgram(P_BLUR.p); bindQuad(P_BLUR);
+  gl.uniform1i(P_BLUR.u.uTex, 0);
+  gl.activeTexture(gl.TEXTURE0);
+  for (let pass = 0; pass < 2; pass++) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbB.fb); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.bindTexture(gl.TEXTURE_2D, fbA.tex); gl.uniform2f(P_BLUR.u.uDir, spread / fbW, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbA.fb); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.bindTexture(gl.TEXTURE_2D, fbB.tex); gl.uniform2f(P_BLUR.u.uDir, 0, spread / fbH);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.useProgram(P_COMP.p); bindQuad(P_COMP);
+  gl.bindTexture(gl.TEXTURE_2D, fbA.tex);
+  gl.uniform1i(P_COMP.u.uTex, 0);
+  gl.uniform1f(P_COMP.u.uStrength, strength);
+  gl.uniform3f(P_COMP.u.uShadowColor, 0.16, 0.12, 0.05);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+function bindQuad(P) {
+  const a = P.a('aPos');
+  gl.bindBuffer(gl.ARRAY_BUFFER, bufFull);
+  gl.enableVertexAttribArray(a);
+  gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+}
+
+function render() {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  const sorted = notes.slice().sort((a, b) => a.z - b.z);
+  for (const n of sorted) {
+    if (n.texDirty) renderText(n);
+    if (n.alpha <= 0.001) continue;
+    // 1) paper shadow (softer the higher the note is lifted)
+    softShadow(() => drawPaper(n, true), 1.3 + Math.max(0, n.lift.x) * 0.035,
+               0.52 * (1 - clamp(n.lift.x / 500, 0, 0.5)));
+    // 2) the paper (depth-tested: the curled corner occludes itself)
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    drawPaper(n, false);
+    gl.disable(gl.DEPTH_TEST);
+    // 3) shadow of the pin / tape / clip, cast onto the paper
+    if (n.att !== 'glue' && attachmentAlpha(n) > 0.01) {
+      const air = Math.max(0, 1 - n.attDrop.x) * 170;
+      softShadow(() => drawAttachment(n, true), 0.75 + air * 0.03, 0.62 * (1 - clamp(air / 260, 0, 0.6)));
+    }
+    // 4) the holder
+    drawAttachment(n, false);
+  }
+}
+
+// ------------------------------------------------------------------ main loop (sleeps when nothing moves)
+let running = false, last = 0, lastInput = 0;
+function wake() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } }
+function frame(now) {
+  const dt = clamp((now - last) / 1000, 0.001, 0.05);
+  last = now;
+  let active = false;
+  if (editing && editing.text !== editor.value) { editing.text = editor.value; editing.texDirty = true; }
+  for (const n of notes) if (updateNote(n, dt)) active = true;
+  notes = notes.filter((n) => !(n.dying && n.dieT > 1.3));
+  render();
+  positionEditor();
+  positionToolbar();
+  sendRegions();
+  if (active || drag || resizing || now - lastInput < 400) requestAnimationFrame(frame);
+  else running = false;
+}
+
+// ------------------------------------------------------------------ interaction
+let drag = null, hoverNote = null, editing = null, toolbarNote = null, resizing = null;
+
+function toLocal(n, px, py) {
+  const c = Math.cos(-n.rot), s = Math.sin(-n.rot);
+  const dx = px - n.x, dy = py - n.y;
+  return [dx * c - dy * s, dx * s + dy * c];
+}
+function hitTest(px, py) {
+  const sorted = notes.filter((n) => !n.dying).sort((a, b) => b.z - a.z);
+  for (const n of sorted) {
+    const [lx, ly] = toLocal(n, px, py);
+    const [ax, ay] = anchorOf(n);
+    const u = lx / n.w + ax, v = ly / n.h + ay;
+    if (u < 0 || u > 1 || v < 0 || v > 1) continue;
+    const cp = curlParams(n);
+    if (cp.amt > 0.5) {
+      const C = [(cp.corner[0] - ax) * n.w, (cp.corner[1] - ay) * n.h];
+      const s = (lx - (C[0] - cp.dir[0] * cp.amt)) * cp.dir[0] + (ly - (C[1] - cp.dir[1] * cp.amt)) * cp.dir[1];
+      if (s > cp.R) continue;
+    }
+    return n;
+  }
+  return null;
+}
+function bringToFront(n) { n.z = ++maxZ; }
+// How far the holder sticks out above the paper.
+function attTop(n) { return n.att === 'clip' ? 36 : n.att === 'pin' ? 28 : n.att === 'tape' ? 16 : 10; }
+
+// Areas where the mouse hits the notes (and the toolbar or menu). Outside them the window
+// lets clicks through to the desktop. The page computes them; the Windows side uses them.
+let lastRegions = '';
+function sendRegions() {
+  const regs = [];
+  for (const n of notes) {
+    if (n.dying || n.alpha < 0.05) continue;
+    const [ax, ay] = anchorOf(n);
+    // a margin around the paper, so the edges can be grabbed from outside
+    const x0 = -ax * n.w - 10, y0 = -ay * n.h - attTop(n), x1 = (1 - ax) * n.w + 10, y1 = (1 - ay) * n.h + 10;
+    const c = Math.cos(n.rot), s = Math.sin(n.rot);
+    const poly = [];
+    for (const [lx, ly] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) {
+      poly.push(Math.round(n.x + lx * c - ly * s), Math.round(n.y + lx * s + ly * c));
+    }
+    regs.push(poly);
+  }
+  if (toolbarNote && toolbar.classList.contains('show')) {
+    const r = toolbar.getBoundingClientRect();
+    regs.push([r.left - 10, r.top - 24, r.right + 10, r.top - 24, r.right + 10, r.bottom + 24, r.left - 10, r.bottom + 24].map(Math.round));
+  }
+  const menuEl = document.getElementById('ctx');
+  if (menuEl.style.display === 'block') {
+    const r = menuEl.getBoundingClientRect();
+    regs.push([r.left - 6, r.top - 6, r.right + 6, r.top - 6, r.right + 6, r.bottom + 6, r.left - 6, r.bottom + 6].map(Math.round));
+  }
+  const capture = !!(drag || resizing);
+  const key = JSON.stringify(regs) + capture;
+  if (key === lastRegions) return;
+  lastRegions = key;
+  invoke('set_regions', { regions: regs, capture }).catch(() => {});
+}
+
+// Air: a fast-moving mouse stirs nearby notes (also reported by the Windows side when
+// the mouse moves over the desktop, outside the notes).
+let pointer = { x: 0, y: 0, t: 0 };
+function airMove(x, y) {
+  const now = performance.now();
+  const pdt = Math.max(1, now - pointer.t) / 1000;
+  const dx = x - pointer.x;
+  const speed = now - pointer.t < 250 ? Math.hypot(dx, y - pointer.y) / pdt : 0;
+  pointer = { x, y, t: now };
+  if (speed <= 600) return;
+  let moved = false;
+  for (const m of notes) {
+    if (m.dying || m === editing || (drag && drag.note === m)) continue;
+    const [ax, ay] = anchorOf(m);
+    const cx = m.x + (0.5 - ax) * m.w, cy = m.y + (0.5 - ay) * m.h;
+    const d = Math.hypot(x - cx, y - cy);
+    const reach = Math.max(m.w, m.h) * 0.95;
+    if (d < reach) {
+      const f = (1 - d / reach) * Math.min(speed, 4000) / 4000;
+      m.curl.v += f * 120;
+      m.om += f * 0.35 * Math.sign(dx || rnd(-1, 1));
+      m.flut.v += f * 15;
+      moved = true;
+    }
+  }
+  if (moved) { lastInput = now; wake(); }
+}
+
+// Which note owns the toolbar. With overlapping notes, the mouse may cross another note
+// on its way to the toolbar: the toolbar doesn't jump right away, it waits until the
+// mouse rests on the other note for a moment. While typing, the toolbar stays on that note.
+let hoverT = 0, hoverCand = null;
+function setHover(n) {
+  if (n === hoverNote) { clearTimeout(hoverT); hoverCand = null; return; }
+  const otherHasBar = toolbarNote && toolbarNote !== n && toolbar.classList.contains('show');
+  if (!n || (!otherHasBar && !editing)) { applyHover(n); return; }
+  if (hoverCand !== n) {
+    hoverCand = n;
+    clearTimeout(hoverT);
+    hoverT = setTimeout(() => { if (hoverCand === n) applyHover(n); }, 320);
+  }
+}
+function applyHover(n) {
+  clearTimeout(hoverT);
+  hoverCand = null;
+  hoverNote = n;
+  if (editing) showToolbar(editing);
+  else if (n) showToolbar(n);
+  else hideToolbar(false);
+  wake();
+}
+
+// Resizing: drag any of the four edges or four corners; the opposite
+// side stays put. No handles are drawn: only the mouse cursor changes.
+const RESIZE_CURSOR = { n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize',
+  nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize' };
+function resizeAt(px, py) {
+  // topmost note whose edge (or the margin just outside it) is under the mouse
+  for (const n of notes.filter((m) => !m.dying).sort((a, b) => b.z - a.z)) {
+    const [lx, ly] = toLocal(n, px, py), [ax, ay] = anchorOf(n);
+    const x0 = -ax * n.w, y0 = -ay * n.h, x1 = x0 + n.w, y1 = y0 + n.h, M = 8;
+    if (lx < x0 - M || lx > x1 + M || ly < y0 - M || ly > y1 + M) continue;
+    if (n.locked) return null;
+    const E = 9, C = 18;  // edge and corner widths (corners are easier to grab)
+    const cL = lx < x0 + C, cR = lx > x1 - C, cT = ly < y0 + C, cB = ly > y1 - C;
+    let mode = '';
+    if ((cT || cB) && (cL || cR)) mode = (cT ? 'n' : 's') + (cL ? 'w' : 'e');
+    else if (ly < y0 + E) mode = 'n';
+    else if (ly > y1 - E) mode = 's';
+    else if (lx < x0 + E) mode = 'w';
+    else if (lx > x1 - E) mode = 'e';
+    if (!mode) return null;  // the mouse is over the paper, not on an edge
+    // at the top, where the pin / tape / clip is, you grab the note (not the edge)
+    if (mode.includes('n') && Math.abs(lx) < (n.att === 'tape' ? 66 : 42)) return null;
+    return { note: n, mode };
+  }
+  return null;
+}
+// Place the note so that its point (fx, fy: fractions of width and height) lands on P.
+function placeAt(n, fx, fy, P) {
+  const [ax, ay] = anchorOf(n), c = Math.cos(n.rot), s = Math.sin(n.rot);
+  const lx = (fx - ax) * n.w, ly = (fy - ay) * n.h;
+  n.x = P[0] - (lx * c - ly * s); n.y = P[1] - (lx * s + ly * c);
+}
+function pointOf(n, fx, fy) {
+  const [ax, ay] = anchorOf(n), c = Math.cos(n.rot), s = Math.sin(n.rot);
+  const lx = (fx - ax) * n.w, ly = (fy - ay) * n.h;
+  return [n.x + lx * c - ly * s, n.y + lx * s + ly * c];
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  lastInput = performance.now();
+  if (menuOpen()) { closeMenu(); return; }  // the click that closes the menu does nothing else
+  if (e.button !== 0) return;               // right click opens the menu (contextmenu)
+  const rz = resizeAt(e.clientX, e.clientY);
+  if (rz) {
+    e.preventDefault();  // if you were typing in that note, keep typing
+    if (editing && editing !== rz.note) stopEdit();
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* synthetic event */ }
+    const n = rz.note;
+    bringToFront(n);
+    // the corner opposite the grabbed one stays put
+    const fx = rz.mode.includes('w') ? 1 : 0, fy = rz.mode.includes('n') ? 1 : 0;
+    resizing = { note: n, mode: rz.mode, sx: e.clientX, sy: e.clientY, w: n.w, bh: n.bh, fx, fy, P: pointOf(n, fx, fy) };
+    canvas.style.cursor = RESIZE_CURSOR[rz.mode];
+    hideToolbar(true);
+    wake();
+    return;
+  }
+  if (editing) stopEdit();
+  const n = hitTest(e.clientX, e.clientY);
+  if (!n) { hideToolbar(true); return; }
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* synthetic event */ }
+  bringToFront(n);
+  const g = toLocal(n, e.clientX, e.clientY);
+  drag = { note: n, grab: g, sx: e.clientX, sy: e.clientY, tx: e.clientX, ty: e.clientY, lx: e.clientX, ly: e.clientY, moved: false };
+  canvas.style.cursor = n.locked ? 'not-allowed' : 'grabbing';
+  wake();
+});
+canvas.addEventListener('pointermove', (e) => {
+  lastInput = performance.now();
+  if (resizing) {
+    const r = resizing, n = r.note;
+    const c = Math.cos(-n.rot), s = Math.sin(-n.rot);
+    const dx = e.clientX - r.sx, dy = e.clientY - r.sy;
+    const lx = dx * c - dy * s, ly = dx * s + dy * c, m = r.mode;
+    let w = r.w, bh = r.bh;
+    if (m.includes('e')) w = r.w + lx;
+    if (m.includes('w')) w = r.w - lx;
+    if (m.includes('s')) bh = r.bh + ly;
+    if (m.includes('n')) bh = r.bh - ly;
+    n.w = clamp(Math.round(w), MIN_W, MAX_W);
+    n.bh = clamp(Math.round(bh), MIN_H, MAX_H);
+    n.h = fitHeight(n);  // the paper follows the mouse, but never gets smaller than its text
+    n.texDirty = true;
+    placeAt(n, r.fx, r.fy, r.P);
+    wake();
+    return;
+  }
+  if (drag) {
+    drag.tx = e.clientX; drag.ty = e.clientY;
+    if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 4) {
+      drag.moved = true;
+      hideToolbar(true);
+      if (drag.note.locked) {  // locked: it trembles but doesn't move
+        drag.note.om += Math.sign(e.clientX - drag.sx || 1) * 1.2;
+        drag.note.curl.v += 120;
+      }
+    }
+  } else {
+    const n = hitTest(e.clientX, e.clientY);
+    if (!menuOpen()) setHover(n);
+    const rz = resizeAt(e.clientX, e.clientY);
+    canvas.style.cursor = rz ? RESIZE_CURSOR[rz.mode] : n ? 'grab' : 'default';
+    airMove(e.clientX, e.clientY);
+  }
+  wake();
+});
+function endDrag(e) {
+  if (resizing) {
+    const n = resizing.note;
+    resizing = null;
+    n.curl.v += 40; n.flut.v += 6;  // a little paper wobble on release
+    keepInside(n); save(); wake();
+    canvas.style.cursor = 'default';
+    return;
+  }
+  if (!drag) return;
+  const n = drag.note, moved = drag.moved;
+  drag = null;
+  canvas.style.cursor = 'grab';
+  if (moved) { keepInside(n); save(); }
+  else if (e && e.type === 'pointerup') startEdit(n);
+  wake();
+}
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
+canvas.addEventListener('pointerleave', () => { if (!drag && !resizing) applyHover(null); });
+// Right click on a note: its menu.
+canvas.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  const n = hitTest(e.clientX, e.clientY);
+  if (!n) { closeMenu(); return; }
+  if (editing && editing !== n) stopEdit();
+  openNoteMenu(n, e.clientX, e.clientY);
+});
+
+// ------------------------------------------------------------------ text editing
+const editor = document.getElementById('editor');
+function editorInk(n) {
+  // The textarea only provides the caret and selection; the letters are drawn on the paper.
+  const col = COLORS[n.color];
+  editor.style.caretColor = `rgb(${col.ink.join(',')})`;
+  editor.style.setProperty('--sel', `rgba(${col.ink.join(',')}, .2)`);
+}
+function startEdit(n) {
+  editing = n;
+  editorInk(n);
+  editor.style.width = (n.w - PADX * 2) + 'px';
+  editor.style.height = (n.h - PADY - 16) + 'px';
+  editor.value = n.text;
+  editor.style.display = 'block';
+  positionEditor();
+  editor.focus();
+  editor.setSelectionRange(editor.value.length, editor.value.length);
+  showToolbar(n);
+  wake();
+}
+function stopEdit() {
+  if (!editing) return;
+  editing.text = editor.value;
+  editing.texDirty = true;
+  const was = editing;
+  editing = null;
+  editor.style.display = 'none';
+  // If editing ended with a click elsewhere (the click went to the desktop), that note's
+  // toolbar no longer needs to stay visible.
+  if (toolbarNote === was && !overBar && hoverNote !== was) hideToolbar(false);
+  save();
+  wake();
+}
+function positionEditor() {
+  if (!editing) return;
+  const n = editing, [ax, ay] = anchorOf(n);
+  editor.style.transform = `translate(${n.x}px, ${n.y}px) rotate(${n.rot}rad) translate(${PADX - ax * n.w}px, ${PADY - ay * n.h}px)`;
+  // the textarea gets its final height while the paper is still growing,
+  // so the text never jumps upwards
+  const fh = Math.max(n.h, Math.min(fitHeight(n), Math.max(n.bh, H - 24)));
+  editor.style.width = (n.w - PADX * 2) + 'px';
+  editor.style.height = Math.max(0, fh - PADY - 16) + 'px';
+}
+editor.addEventListener('input', () => {
+  if (!editing) return;
+  editing.text = editor.value; editing.texDirty = true;  // the paper redraws the letters
+  save(); wake();
+});
+// moving the caret or selecting doesn't change the text, but needs a redraw (the selection is visible)
+editor.addEventListener('select', wake);
+editor.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') stopEdit();
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n' && editing) {
+    // Ctrl+N: another note next to it, same color
+    e.preventDefault();
+    const n = editing, [ax, ay] = anchorOf(n);
+    stopEdit();
+    const m = spawnNote(n.x + (0.5 - ax) * n.w + 46, n.y + (0.5 - ay) * n.h + 46, n);
+    bringToFront(m);
+    setTimeout(() => { if (!m.dying) startEdit(m); }, 650);
+  }
+});
+editor.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== editor) stopEdit(); }, 0));
+
+// ------------------------------------------------------------------ toolbar
+const toolbar = document.getElementById('toolbar');
+const swatches = document.getElementById('swatches');
+COLORS.forEach((c, i) => {
+  const b = document.createElement('button');
+  b.dataset.color = i;
+  b.innerHTML = `<span class="sw" style="background:rgb(${c.paper.join(',')})"></span>`;
+  swatches.appendChild(b);
+});
+let hideT = 0;
+function showToolbar(n) {
+  if (editing && n !== editing) return;  // while typing, the toolbar belongs to that note
+  clearTimeout(hideT);
+  if (toolbarNote !== n) clearConfirm();
+  toolbarNote = n;
+  refreshToolbar();
+  toolbar.classList.add('show');
+  positionToolbar();
+  sendRegions();
+}
+function hideToolbar(now) {
+  clearTimeout(hideT);
+  const go = () => {
+    if (!editing || now) { toolbar.classList.remove('show'); toolbarNote = null; clearConfirm(); sendRegions(); }
+  };
+  if (now) go(); else hideT = setTimeout(go, 350);
+}
+// Deleting a note with text needs a second click (the button turns red for a moment).
+let confirmDel = null, confirmT = 0;
+const delBtn = toolbar.querySelector('[data-act=del]');
+function clearConfirm() {
+  clearTimeout(confirmT);
+  confirmDel = null;
+  delBtn.classList.remove('warn');
+  delBtn.title = L.del;
+}
+// Applies the chosen language's strings (at startup and when changed from the tray).
+function applyLang(code) {
+  L = TXT[code] || TXT.en;
+  document.documentElement.lang = code === 'es' ? 'es' : 'en';
+  toolbar.querySelector('[data-act=new]').title = L.newNote;
+  toolbar.querySelector('[data-act=att]').title = L.attTip;
+  toolbar.querySelector('[data-act=lock]').title = L.lockTip;
+  swatches.querySelectorAll('button').forEach((b) => { b.title = L.colors[+b.dataset.color]; });
+  clearConfirm();
+}
+function refreshToolbar() {
+  const n = toolbarNote;
+  if (!n) return;
+  toolbar.querySelector('[data-act=lock]').classList.toggle('on', n.locked);
+  swatches.querySelectorAll('button').forEach((b) => b.classList.toggle('cur', +b.dataset.color === n.color));
+}
+let overBar = false;
+toolbar.addEventListener('pointerenter', () => { overBar = true; clearTimeout(hideT); clearTimeout(hoverT); hoverCand = null; });
+toolbar.addEventListener('pointerleave', () => { overBar = false; if (!editing) hideToolbar(false); });
+toolbar.addEventListener('mousedown', (e) => e.preventDefault());  // don't steal focus from the text
+toolbar.addEventListener('contextmenu', (e) => e.preventDefault());
+// The toolbar sits just below its note, with a small gap, so it covers neither the text nor the corners
+// (used for resizing). If the mouse crosses another note on its way there, the toolbar
+// waits a moment before switching notes (see setHover).
+const BAR_H = 44;
+function positionToolbar() {
+  if (!toolbarNote) return;
+  const n = toolbarNote, [ax, ay] = anchorOf(n);
+  const c = Math.cos(n.rot), s = Math.sin(n.rot);
+  const at = (lx, ly) => [n.x + lx * c - ly * s, n.y + lx * s + ly * c];
+  let [x, y] = at((0.5 - ax) * n.w, (1 - ay) * n.h + 14);
+  if (y + BAR_H > H - 4) [x, y] = at((0.5 - ax) * n.w, -ay * n.h - attTop(n) - BAR_H - 6);  // no room below: put it above
+  toolbar.style.left = clamp(x, 150, W - 150) + 'px';
+  toolbar.style.top = clamp(y, 4, H - BAR_H - 2) + 'px';
+}
+// Note changes (shared by the toolbar and the menu).
+function setColor(n, i) {
+  if (n.color === i) return;
+  n.color = i;
+  n.om += rnd(-0.5, 0.5); n.curl.v += 50; n.flut.v += 12;
+  if (editing === n) editorInk(n);  // keep typing where you were
+  save(); wake();
+}
+function toggleLock(n) {
+  n.locked = !n.locked;
+  n.om += n.locked ? 0.8 : -0.8;
+  save(); wake();
+}
+function newNoteBeside(n, edit) {
+  const [ax, ay] = anchorOf(n);
+  const m = spawnNote(n.x + (0.5 - ax) * n.w + 46, n.y + (0.5 - ay) * n.h + 46, n);
+  bringToFront(m);
+  if (edit) setTimeout(() => { if (!m.dying) startEdit(m); }, 650);
+  return m;
+}
+toolbar.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  const n = toolbarNote;
+  if (!b || !n) return;
+  lastInput = performance.now();
+  if (b.dataset.color !== undefined) {
+    setColor(n, +b.dataset.color);
+  } else if (b.dataset.act === 'new') {
+    if (editing) stopEdit();
+    newNoteBeside(n, true);
+  } else if (b.dataset.act === 'att') {
+    setAtt(n, ATTS[(ATTS.indexOf(n.att) + 1) % ATTS.length]);
+  } else if (b.dataset.act === 'lock') {
+    toggleLock(n);
+  } else if (b.dataset.act === 'del') {
+    const text = (editing === n ? editor.value : n.text).trim();
+    if (text && confirmDel !== n) {
+      confirmDel = n;
+      b.classList.add('warn');
+      b.title = L.delAgain;
+      n.om += 0.25; n.curl.v += 40;
+      clearTimeout(confirmT);
+      confirmT = setTimeout(clearConfirm, 2500);
+    } else {
+      deleteNote(n);
+    }
+  }
+  refreshToolbar();
+  wake();
+});
+
+// ------------------------------------------------------------------ right-click menu
+// On a note: write, copy/paste, color, holder, corner, order, duplicate, lock, delete.
+// On the text being edited: undo, redo, cut, copy, paste, select all, color.
+const ctx = document.getElementById('ctx');
+let ctxNote = null, ctxMode = null, ctxX = 0, ctxY = 0, ctxArmed = false, ctxOutT = 0;
+const ICON = {
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M14 6l4 4"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+  paste: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9z"/>',
+  cut: '<circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8 16L18 4M16 16L6 4"/>',
+  undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+  redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
+  all: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/>',
+  front: '<rect x="9" y="9" width="11" height="11" rx="2" fill="currentColor" fill-opacity=".18"/><path d="M15 9V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h4"/>',
+  back: '<rect x="4" y="4" width="11" height="11" rx="2" fill="currentColor" fill-opacity=".18"/><path d="M9 15v4a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-4"/>',
+  dup: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 16V5a1 1 0 0 1 1-1h11"/><path d="M14 11v6M11 14h6"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  new: '<path d="M12 5v14M5 12h14"/>',
+  del: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  done: '<path d="M5 12l5 5L20 7"/>',
+  pin: '<circle cx="11" cy="9" r="5"/><path d="M13 13l5 8"/>',
+  tape: '<path d="M4 8l16-2 1 7-16 2z"/>',
+  clip: '<path d="M9 7v9a3 3 0 0 0 6 0V6a4.5 4.5 0 0 0-9 0v10"/>',
+  glue: '<rect x="4" y="5" width="16" height="15" rx="1.5"/><path d="M4 9h16"/>',
+  flat: '<rect x="5" y="5" width="14" height="14" rx="1.5"/>',
+  br: '<path d="M5 5h14v8l-6 6H5z"/><path d="M19 13c-3 0-6 1-6 6"/>',
+  tl: '<path d="M11 5h8v14H5v-8z"/><path d="M5 11c3 0 6-1 6-6"/>',
+};
+const ico = (k) => `<svg viewBox="0 0 24 24">${ICON[k] || ''}</svg>`;
+const item = (k, label, o = {}) =>
+  `<div class="mi${o.off ? ' off' : ''}${o.danger ? ' danger' : ''}${o.armed ? ' armed' : ''}" data-k="${k}">` +
+  `${o.chk !== undefined ? `<b class="chk">${o.chk ? '✓' : ''}</b>` : ico(o.icon || k)}<span>${label}</span>${o.kbd ? `<kbd>${o.kbd}</kbd>` : ''}</div>`;
+const SEP = '<div class="sep"></div>';
+const colorRow = (n) => `<div class="mrow"><span class="ml">${L.color}</span><div class="chips">` +
+  COLORS.map((c, i) => `<div class="chip${n.color === i ? ' cur' : ''}" data-k="color" data-v="${i}" title="${L.colors[i]}">` +
+    `<span class="sw" style="background:rgb(${c.paper.join(',')})"></span></div>`).join('') + '</div></div>';
+const attRow = (n) => `<div class="mrow"><span class="ml">${L.holder}</span><div class="chips">` +
+  ATTS.map((a) => `<div class="chip${n.att === a ? ' cur' : ''}" data-k="att" data-v="${a}" title="${L.att[a]}">${ico(a)}</div>`).join('') + '</div></div>';
+const cornerRow = (n) => `<div class="mrow"><span class="ml">${L.corner}</span><div class="chips">` +
+  [['none', 'flat', L.flat], ['br', 'br', L.curlBottom], ['tl', 'tl', L.curlTop]]
+    .map(([v, i, t]) => `<div class="chip${n.corner === v ? ' cur' : ''}" data-k="corner" data-v="${v}" title="${t}">${ico(i)}</div>`).join('') + '</div></div>';
+
+function menuOpen() { return ctx.style.display === 'block'; }
+function closeMenu() {
+  if (!menuOpen()) return;
+  clearTimeout(ctxOutT);
+  ctx.classList.remove('show');
+  ctx.style.display = 'none';
+  ctxNote = null; ctxMode = null; ctxArmed = false;
+  sendRegions();
+}
+function placeMenu(html, x, y, keep) {
+  ctx.innerHTML = html;
+  ctx.style.display = 'block';
+  if (!keep) {
+    // keep it on screen: with no room below or to the right, open towards the other side
+    const w = ctx.offsetWidth, h = ctx.offsetHeight;
+    const left = x + w > W - 8 ? Math.max(8, x - w) : x, top = y + h > H - 8 ? Math.max(8, y - h) : y;
+    ctx.style.left = left + 'px'; ctx.style.top = top + 'px';
+    ctx.style.setProperty('--ox', (x - left) + 'px'); ctx.style.setProperty('--oy', (y - top) + 'px');
+    ctx.classList.remove('show');
+    void ctx.offsetWidth;
+  }
+  ctx.classList.add('show');
+  sendRegions();
+}
+function openNoteMenu(n, x, y, keep) {
+  clearTimeout(hoverT); hoverCand = null;
+  hideToolbar(true);
+  ctxNote = n; ctxMode = 'note'; ctxX = x; ctxY = y;
+  if (!keep) ctxArmed = false;
+  const hasText = !!n.text.trim();
+  const z = notes.filter((m) => !m.dying).map((m) => m.z);
+  const html =
+    item('edit', L.write, { kbd: L.click }) +
+    item('copy', L.copyText, { off: !hasText }) +
+    item('paste', L.pasteEnd) +
+    SEP + colorRow(n) + attRow(n) + cornerRow(n) + SEP +
+    item('front', L.front, { off: n.z >= Math.max(...z) }) +
+    item('back', L.back, { off: n.z <= Math.min(...z) }) +
+    item('dup', L.dup) +
+    item('lock', L.lock, { chk: n.locked }) +
+    SEP + item('new', L.newNote, { kbd: 'Win+Alt+N' }) +
+    item('del', ctxArmed ? L.sure : L.delNote, { danger: true, armed: ctxArmed });
+  placeMenu(html, x, y, keep);
+  wake();
+}
+function openTextMenu(x, y, keep) {
+  const n = editing;
+  if (!n) return;
+  clearTimeout(hoverT); hoverCand = null;
+  ctxNote = n; ctxMode = 'text'; ctxX = x; ctxY = y;
+  const sel = editor.selectionEnd > editor.selectionStart;
+  const html =
+    item('undo', L.undo, { kbd: 'Ctrl+Z' }) +
+    item('redo', L.redo, { kbd: 'Ctrl+Y' }) + SEP +
+    item('cut', L.cut, { kbd: 'Ctrl+X', off: !sel }) +
+    item('copy', L.copy, { kbd: 'Ctrl+C', off: !sel }) +
+    item('paste', L.paste, { kbd: 'Ctrl+V' }) +
+    item('all', L.all, { kbd: 'Ctrl+A', off: !editor.value }) +
+    SEP + colorRow(n) + SEP +
+    item('done', L.done, { kbd: 'Esc' });
+  placeMenu(html, x, y, keep);
+}
+const clipboardWrite = (text) => invoke('clipboard_write', { text }).catch(() => {});
+const clipboardRead = () => invoke('clipboard_read').then((t) => t || '').catch(() => '');
+function insertText(t) {
+  editor.focus();
+  // insertText records the action in the undo history: Ctrl+Z undoes it
+  if (!document.execCommand('insertText', false, t)) editor.setRangeText(t, editor.selectionStart, editor.selectionEnd, 'end');
+  if (editing) { editing.text = editor.value; save(); }
+}
+
+ctx.addEventListener('mousedown', (e) => e.preventDefault());  // don't steal focus from the text
+ctx.addEventListener('contextmenu', (e) => e.preventDefault());
+ctx.addEventListener('pointerenter', () => clearTimeout(ctxOutT));
+ctx.addEventListener('click', async (e) => {
+  const el = e.target.closest('[data-k]');
+  if (!el || el.classList.contains('off')) return;
+  const n = ctxNote, k = el.dataset.k, v = el.dataset.v;
+  if (!n) return closeMenu();
+  lastInput = performance.now();
+  const reopen = () => (ctxMode === 'text' ? openTextMenu(ctxX, ctxY, true) : openNoteMenu(n, ctxX, ctxY, true));
+  // options you try out and compare: the menu stays open
+  if (k === 'color') { setColor(n, +v); return reopen(); }
+  if (k === 'att') { if (n.att !== v) setAtt(n, v); return reopen(); }
+  if (k === 'corner') { n.corner = v; n.texDirty = true; n.curl.v += 60; n.flut.v += 8; save(); wake(); return reopen(); }
+  if (k === 'lock') { toggleLock(n); return reopen(); }
+  if (k === 'del') {
+    if (n.text.trim() && !ctxArmed) { ctxArmed = true; n.om += 0.25; n.curl.v += 40; wake(); return reopen(); }
+    closeMenu(); deleteNote(n); return;
+  }
+  const mode = ctxMode;
+  closeMenu();
+  if (mode === 'text') {
+    if (k === 'undo') { editor.focus(); document.execCommand('undo'); }
+    else if (k === 'redo') { editor.focus(); document.execCommand('redo'); }
+    else if (k === 'copy' || k === 'cut') {
+      await clipboardWrite(editor.value.slice(editor.selectionStart, editor.selectionEnd));
+      if (k === 'cut') { editor.focus(); document.execCommand('delete'); if (editing) { editing.text = editor.value; save(); } }
+    }
+    else if (k === 'paste') { const t = await clipboardRead(); if (t) insertText(t.replace(/\r\n/g, '\n')); }
+    else if (k === 'all') { editor.focus(); editor.select(); }
+    else if (k === 'done') stopEdit();
+    return;
+  }
+  if (k === 'edit') startEdit(n);
+  else if (k === 'copy') clipboardWrite(n.text);
+  else if (k === 'paste') {
+    const t = (await clipboardRead()).replace(/\r\n/g, '\n');
+    if (!t) return;
+    startEdit(n);
+    insertText((n.text && !n.text.endsWith('\n') ? '\n' : '') + t);
+  }
+  else if (k === 'front') { bringToFront(n); n.om += 0.3; save(); }
+  else if (k === 'back') { n.z = Math.min(...notes.map((m) => m.z)) - 1; n.om -= 0.3; save(); }
+  else if (k === 'dup') {
+    const m = newNoteBeside(n, false);
+    if (m.att !== n.att) setAtt(m, n.att);
+    Object.assign(m, { corner: n.corner, text: n.text, tilt: n.tilt });
+    m.texDirty = true; save();
+  }
+  else if (k === 'new') newNoteBeside(n, true);
+  wake();
+});
+// Right click on the text being edited.
+editor.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  openTextMenu(e.clientX, e.clientY);
+});
+
+// ------------------------------------------------------------------ events from the Windows side
+// Win+Alt+N, the tray, or launching the app again: a new note under the mouse, ready to type.
+listen('new-note', (e) => {
+  const [x, y] = Array.isArray(e.payload) ? e.payload : [W / 2, H / 2];
+  if (editing) stopEdit();
+  const n = spawnNote(x, y + 30);
+  bringToFront(n);
+  setTimeout(() => { if (!n.dying) startEdit(n); }, 700);
+});
+// The mouse left the notes (the window stopped receiving it): clear the hover state.
+listen('pointer-out', () => {
+  if (drag || resizing) return;
+  overBar = false;
+  clearTimeout(hoverT); hoverCand = null;
+  if (hoverNote) { hoverNote = null; wake(); }
+  canvas.style.cursor = 'default';
+  hideToolbar(false);
+  // the menu closes if the mouse leaves and doesn't come back soon
+  if (menuOpen()) { clearTimeout(ctxOutT); ctxOutT = setTimeout(closeMenu, 900); }
+});
+// Click on the desktop or another app: the window loses focus and the menu closes.
+addEventListener('blur', closeMenu);
+// Same thing, reported by Windows (WebView2 doesn't always fire blur when the click lands on the
+// desktop through the window): finish typing and hide the toolbar.
+listen('focus-left', () => {
+  closeMenu();
+  overBar = false;
+  if (editing) { hoverNote = null; stopEdit(); }
+  if (!drag && !resizing) hideToolbar(true);
+});
+// The mouse moves fast over the desktop, near a note.
+listen('cursor', (e) => { if (Array.isArray(e.payload)) airMove(e.payload[0], e.payload[1]); });
+// Language changed from the tray.
+listen('lang', (e) => { closeMenu(); applyLang(e.payload); });
+// Quit from the tray: save first.
+listen('quit-request', async () => {
+  if (editing) stopEdit();
+  await saveNow();
+  invoke('quit');
+});
+
+// Make the page behave like an app, not a browser.
+addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  if (k === 'escape' && menuOpen()) { e.preventDefault(); e.stopPropagation(); closeMenu(); return; }
+  // Ctrl+Z outside the text: restores the last deleted note (inside the text it undoes typing)
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && k === 'z' && document.activeElement !== editor && trash.length) {
+    e.preventDefault(); lastInput = performance.now(); restoreNote(); return;
+  }
+  if (['f1', 'f3', 'f5', 'f7', 'f11', 'f12'].includes(k) ||
+      (e.ctrlKey && ['r', 'p', 'f', 'g', 'h', 'j', 'u', 's', 'o', 'l', '+', '-', '=', '0'].includes(k))) e.preventDefault();
+}, true);
+addEventListener('contextmenu', (e) => e.preventDefault());  // no browser context menu
+addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+
+// Are apps covering the desktop? Meanwhile nothing animates (nobody can see it).
+// When uncovered it redraws right away, so the notes are there without flicker.
+let desktopCovered = false;
+listen('desktop-covered', (e) => {
+  desktopCovered = !!e.payload;
+  if (!desktopCovered) wake();
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+
+// Life: every now and then a draft of air stirs a note.
+setInterval(() => {
+  const alive = notes.filter((n) => !n.dying && n !== editing && !(drag && drag.note === n));
+  if (!alive.length || document.hidden || desktopCovered) return;
+  const n = alive[(Math.random() * alive.length) | 0];
+  n.curl.v += rnd(20, 45);
+  n.om += rnd(-0.12, 0.12);
+  n.flut.v += rnd(3, 8);
+  wake();
+}, 7000);
+
+addEventListener('resize', () => {
+  resize();
+  notes.forEach(keepInside);
+  save();
+});
+
+// ------------------------------------------------------------------ startup
+(async function start() {
+  resize();
+  try { await document.fonts.load(FONT); } catch (e) { /* font missing: the fallback font is used */ }
+  applyLang(await invoke('get_lang').catch(() => 'en'));
+  const loaded = await load();
+  notes = loaded || welcome();
+  notes.forEach(keepInside);
+  // at startup, the notes drop in one after another
+  notes.slice().sort((a, b) => a.z - b.z).forEach((n, i) => {
+    n.lift.x = 300; n.lift.k = 45; n.lift.d = 9;
+    n.om = rnd(-2, 2); n.alpha = 0; n.appear = -0.4 - i * 0.3; n.flut.x = 8; n.bend.x = 30;
+    n.attDrop.x = 0; n.attDrop.v = 0;
+    n.texDirty = true;
+  });
+  save();
+  wake();
+  requestAnimationFrame(() => invoke('page_ready').catch(() => {}));
+})();
+</script>
+</body>
+</html>

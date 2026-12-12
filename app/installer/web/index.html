@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Moon Notes</title>
+<style>
+:root {
+  --bg: #15173a;
+  --text: #f4f1e6;
+  --muted: #9a9cc4;
+  --line: rgba(255, 255, 255, .1);
+  --yellow: #ffd95a;
+  --ink: #2e2205;
+  --red: #e5675f;
+  --ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --display: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  background: var(--bg); color: var(--text); font-family: var(--ui);
+  user-select: none; -webkit-user-select: none; cursor: default;
+  display: grid; place-items: center;
+}
+
+/* title bar: only minimize and close */
+header { position: fixed; top: 0; left: 0; right: 0; height: 38px; display: flex; justify-content: flex-end; }
+header button {
+  width: 44px; height: 38px; border: 0; background: none; color: var(--muted);
+  display: grid; place-items: center; transition: color .15s, background .15s;
+}
+header button:hover { color: var(--text); background: rgba(255, 255, 255, .06); }
+#b-close:hover { background: #c42b1c; color: #fff; }
+header svg { width: 10px; height: 10px; }
+body.busy #b-close { visibility: hidden; }
+
+/* content */
+main { width: 360px; text-align: center; display: flex; flex-direction: column; align-items: center; }
+#logo { width: 112px; height: 112px; margin-bottom: 18px; }
+h1 { font: 600 28px/1.15 var(--display); letter-spacing: -.01em; }
+.sub { margin-top: 6px; font-size: 14px; line-height: 1.45; color: var(--muted); min-height: 20px; }
+
+.stage { position: relative; width: 100%; height: 150px; margin-top: 30px; }
+.step { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; opacity: 0; pointer-events: none; transition: opacity .35s ease; }
+.step.active { opacity: 1; pointer-events: auto; }
+
+/* buttons */
+.buttons { display: flex; gap: 8px; justify-content: center; }
+button.btn {
+  font: 600 14px var(--ui); border: 0; border-radius: 10px; padding: 11px 28px; cursor: pointer;
+  background: var(--yellow); color: var(--ink); transition: filter .15s, transform .1s, background .15s;
+}
+button.btn:hover { filter: brightness(1.06); }
+button.btn:active { transform: translateY(1px); }
+button.btn.danger { background: var(--red); color: #fff; }
+button.btn.light { background: rgba(255, 255, 255, .08); color: var(--text); }
+button.btn.light:hover { background: rgba(255, 255, 255, .13); filter: none; }
+#s-lang button.btn { min-width: 128px; }
+button.link {
+  font: 600 14px var(--ui); border: 0; border-radius: 10px; padding: 11px 18px; cursor: pointer;
+  background: none; color: var(--muted); transition: color .15s, background .15s;
+}
+button.link:hover { color: var(--text); background: rgba(255, 255, 255, .06); }
+button:focus-visible { outline: 2px solid rgba(255, 217, 90, .6); outline-offset: 2px; }
+
+/* options: understated checkboxes */
+.options { margin: 22px auto 0; width: fit-content; display: flex; flex-direction: column; gap: 9px; align-items: flex-start; }
+.option { display: inline-flex; align-items: center; gap: 9px; font-size: 13px; color: var(--muted); cursor: pointer; transition: color .15s; }
+.option:hover { color: var(--text); }
+.option input { position: absolute; opacity: 0; pointer-events: none; }
+.box {
+  width: 16px; height: 16px; border-radius: 5px; border: 1.5px solid rgba(255, 255, 255, .28);
+  display: grid; place-items: center; transition: background .15s, border-color .15s;
+}
+.box svg { width: 10px; height: 10px; opacity: 0; transition: opacity .15s; }
+input:checked + .box { background: var(--yellow); border-color: var(--yellow); }
+input:checked + .box svg { opacity: 1; }
+input:focus-visible + .box { outline: 2px solid rgba(255, 217, 90, .6); outline-offset: 2px; }
+.option.danger input:checked + .box { background: var(--red); border-color: var(--red); }
+
+/* progress: a thin line */
+.bar { width: 220px; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; margin-top: 22px; }
+.bar i { display: block; height: 100%; width: 0; border-radius: 2px; background: var(--yellow); }
+.status { margin-top: 12px; font-size: 13px; color: var(--muted); }
+
+.hint { margin-top: 18px; font-size: 12.5px; color: var(--muted); }
+kbd { font: 600 11px var(--ui); color: var(--text); padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line); background: rgba(255, 255, 255, .05); }
+.error { font-size: 12.5px; line-height: 1.45; color: var(--red); max-width: 340px; margin-bottom: 18px; user-select: text; -webkit-user-select: text; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header data-tauri-drag-region>
+  <button id="b-min" tabindex="-1"><svg viewBox="0 0 10 10"><path d="M0 5.5h10" stroke="currentColor"/></svg></button>
+  <button id="b-close" tabindex="-1"><svg viewBox="0 0 10 10"><path d="M.5.5l9 9M9.5.5l-9 9" stroke="currentColor"/></svg></button>
+</header>
+
+<main>
+  <img id="logo" src="logo.png" alt="" draggable="false">
+  <h1 id="title">Moon Notes</h1>
+  <p class="sub" id="sub">Choose your language · Elegí tu idioma</p>
+
+  <div class="stage">
+    <!-- language (the first question) -->
+    <div class="step" id="s-lang">
+      <div class="buttons">
+        <button class="btn" id="b-en">English</button>
+        <button class="btn light" id="b-es">Español</button>
+      </div>
+    </div>
+
+    <!-- choose -->
+    <div class="step" id="s-start">
+      <div class="buttons">
+        <button class="btn" id="b-action"></button>
+        <button class="link" id="b-cancel" hidden></button>
+      </div>
+      <div class="options" id="opt-install">
+        <label class="option"><input type="checkbox" id="o-desktop"><span class="box"><svg viewBox="0 0 10 10"><path d="M1.5 5.2l2.3 2.3 4.7-5" fill="none" stroke="#2e2205" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span id="t-desktop"></span></label>
+        <label class="option"><input type="checkbox" id="o-startup"><span class="box"><svg viewBox="0 0 10 10"><path d="M1.5 5.2l2.3 2.3 4.7-5" fill="none" stroke="#2e2205" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span id="t-startup"></span></label>
+      </div>
+      <div class="options" id="opt-uninstall" hidden>
+        <label class="option danger"><input type="checkbox" id="o-notes"><span class="box"><svg viewBox="0 0 10 10"><path d="M1.5 5.2l2.3 2.3 4.7-5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span id="t-notes"></span></label>
+      </div>
+    </div>
+
+    <!-- working -->
+    <div class="step" id="s-progress">
+      <div class="bar"><i id="bar"></i></div>
+      <p class="status" id="status"></p>
+    </div>
+
+    <!-- done -->
+    <div class="step" id="s-done">
+      <div class="buttons">
+        <button class="btn" id="b-open"></button>
+        <button class="link" id="b-finish"></button>
+      </div>
+      <p class="hint" id="hint"><kbd>Win</kbd> + <kbd>Alt</kbd> + <kbd>N</kbd> <span id="t-hint"></span></p>
+    </div>
+
+    <!-- error -->
+    <div class="step" id="s-error">
+      <p class="error" id="error"></p>
+      <div class="buttons">
+        <button class="btn" id="b-retry"></button>
+        <button class="link" id="b-finish2"></button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+'use strict';
+const invoke = window.__TAURI__.core.invoke;
+const $ = (s) => document.querySelector(s);
+let info = null;
+
+// UI strings in English and Spanish.
+const TXT = {
+  en: {
+    minimize: 'Minimize', close: 'Close', cancel: 'Cancel', retry: 'Retry', done: 'Done',
+    tagline: 'Sticky notes for your desktop.',
+    install: 'Install', update: 'Update', uninstall: 'Uninstall',
+    desktop: 'Desktop shortcut', startup: 'Open when Windows starts',
+    already: (v) => `Already installed (${v}). It will be updated and your notes stay as they are.`,
+    installing: 'Installing…', updating: 'Updating…', uninstalling: 'Uninstalling…',
+    open: 'Open Moon Notes', hint: 'creates a new note',
+    installed: 'Moon Notes is installed.', updated: 'Moon Notes was updated.', removed: 'Moon Notes was uninstalled.',
+    failInstall: "Couldn't install.", failUninstall: "Couldn't uninstall.", unknown: 'Unknown error.',
+    uninstallTitle: 'Uninstall Moon Notes', keepNotes: 'Your notes are kept unless you check the box below.',
+    deleteNotes: 'Also delete my notes', windowInstall: 'Install Moon Notes',
+  },
+  es: {
+    minimize: 'Minimizar', close: 'Cerrar', cancel: 'Cancelar', retry: 'Reintentar', done: 'Listo',
+    tagline: 'Notas adhesivas para tu escritorio.',
+    install: 'Instalar', update: 'Actualizar', uninstall: 'Desinstalar',
+    desktop: 'Acceso directo en el escritorio', startup: 'Abrir al iniciar Windows',
+    already: (v) => `Ya está instalada (${v}). Se actualiza y tus notas quedan igual.`,
+    installing: 'Instalando…', updating: 'Actualizando…', uninstalling: 'Desinstalando…',
+    open: 'Abrir Moon Notes', hint: 'crea una nota nueva',
+    installed: 'Moon Notes ya está instalada.', updated: 'Moon Notes se actualizó.', removed: 'Moon Notes se desinstaló.',
+    failInstall: 'No se pudo instalar.', failUninstall: 'No se pudo desinstalar.', unknown: 'Error desconocido.',
+    uninstallTitle: 'Desinstalar Moon Notes', keepNotes: 'Tus notas se conservan, salvo que marques lo contrario.',
+    deleteNotes: 'Borrar también mis notas', windowInstall: 'Instalar Moon Notes',
+  },
+};
+let lang = 'en', L = TXT.en;
+
+function applyLang(code) {
+  lang = code === 'es' ? 'es' : 'en';
+  L = TXT[lang];
+  document.documentElement.lang = lang;
+  $('#b-min').title = L.minimize;
+  $('#b-close').title = L.close;
+  $('#b-cancel').textContent = L.cancel;
+  $('#t-desktop').textContent = L.desktop;
+  $('#t-startup').textContent = L.startup;
+  $('#t-notes').textContent = L.deleteNotes;
+  $('#b-open').textContent = L.open;
+  $('#b-finish').textContent = $('#b-finish2').textContent = L.close;
+  $('#b-retry').textContent = L.retry;
+  $('#t-hint').textContent = L.hint;
+  const title = info.uninstall ? L.uninstallTitle : L.windowInstall;
+  document.title = title;
+  invoke('set_language', { lang, title });
+}
+
+function go(id, sub) {
+  document.querySelectorAll('.step').forEach((p) => p.classList.toggle('active', p.id === id));
+  if (sub !== undefined) $('#sub').textContent = sub;
+}
+const busy = () => document.body.classList.contains('busy');
+
+// Eased (ease-out cubic) animation over `ms` milliseconds.
+function animate(ms, onStep) {
+  return new Promise((resolve) => {
+    const t0 = performance.now();
+    (function step(t) {
+      const p = Math.min(1, (t - t0) / ms);
+      onStep(1 - Math.pow(1 - p, 3));
+      if (p < 1) requestAnimationFrame(step); else resolve();
+    })(t0);
+  });
+}
+
+// After the language is chosen (or right away when uninstalling): the install/uninstall screen.
+function startScreen() {
+  if (info.uninstall) {
+    $('#title').textContent = L.uninstallTitle;
+    $('#opt-install').hidden = true;
+    $('#opt-uninstall').hidden = false;
+    $('#b-action').textContent = L.uninstall;
+    $('#b-action').classList.add('danger');
+    $('#b-cancel').hidden = false;
+    go('s-start', L.keepNotes);
+  } else {
+    $('#o-desktop').checked = info.desktop;
+    $('#o-startup').checked = info.startup;
+    $('#b-action').textContent = info.installed ? L.update : L.install;
+    go('s-start', info.installed ? L.already(info.installed) : L.tagline);
+  }
+  $('#b-action').focus({ preventScroll: true });
+}
+
+async function run() {
+  const removing = info.uninstall;
+  document.body.classList.add('busy');
+  go('s-progress', '');
+  $('#status').textContent = removing ? L.uninstalling : (info.installed ? L.updating : L.installing);
+  const task = removing
+    ? invoke('uninstall', { deleteNotes: $('#o-notes').checked })
+    : invoke('install', { desktop: $('#o-desktop').checked, startup: $('#o-startup').checked, lang });
+  // the bar takes at least this long, so the screen doesn't just flash by
+  const bar = animate(1600, (e) => { $('#bar').style.width = (e * 100).toFixed(1) + '%'; });
+  try {
+    await Promise.all([task, bar]);
+  } catch (err) {
+    document.body.classList.remove('busy');
+    $('#error').textContent = String(err || L.unknown);
+    go('s-error', removing ? L.failUninstall : L.failInstall);
+    return;
+  }
+  document.body.classList.remove('busy');
+  $('#title').textContent = L.done;
+  if (removing) {
+    $('#b-open').hidden = true;
+    $('#hint').hidden = true;
+    $('#b-finish').className = 'btn';
+    go('s-done', L.removed);
+  } else {
+    go('s-done', info.installed ? L.updated : L.installed);
+  }
+}
+
+$('#b-min').onclick = () => invoke('minimize');
+$('#b-close').onclick = () => { if (!busy()) invoke('close'); };
+$('#b-finish').onclick = $('#b-finish2').onclick = $('#b-cancel').onclick = () => invoke('close');
+$('#b-en').onclick = () => { applyLang('en'); startScreen(); };
+$('#b-es').onclick = () => { applyLang('es'); startScreen(); };
+$('#b-action').onclick = run;
+$('#b-retry').onclick = run;
+$('#b-open').onclick = async () => {
+  try { await invoke('open_app'); } catch (e) { /* close anyway */ }
+  invoke('close');
+};
+// Enter: the main button of the visible step; Esc: close
+document.addEventListener('keydown', (e) => {
+  if (busy()) return;
+  if (e.key === 'Escape') invoke('close');
+  if (e.key === 'Enter' && !(document.activeElement && document.activeElement.tagName === 'BUTTON')) {
+    const b = document.querySelector('.step.active .btn:not([hidden])');
+    if (b) { e.preventDefault(); b.click(); }
+  }
+});
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+(async function start() {
+  info = await invoke('info');
+  applyLang(info.lang || 'en');
+  if (info.uninstall) {
+    // when uninstalling, the app's language is already known: don't ask
+    startScreen();
+  } else {
+    go('s-lang');
+  }
+  try { await $('#logo').decode(); } catch (e) { /* carry on */ }
+  requestAnimationFrame(() => invoke('show'));
+})();
+</script>
+</body>
+</html>

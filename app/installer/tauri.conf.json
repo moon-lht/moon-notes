@@ -1,0 +1,22 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Moon Notes Setup",
+  "version": "1.0.0",
+  "identifier": "com.moonnotes.setup",
+  "build": {
+    "frontendDist": "web"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": false,
+    "publisher": "Moonlht",
+    "copyright": "Copyright (c) 2026 Moonlht",
+    "icon": ["../src-tauri/icons/icon.ico"]
+  }
+}
