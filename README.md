@@ -24,7 +24,7 @@
 
 ## Download and install
 
-1. Download **Moon Notes Setup.exe** from the [Releases](../../releases) page.
+1. Download **MoonNotesSetup.exe** from the [Releases](../../releases) page.
 2. Run it, pick your language and click **Install**.
 
 Requires Windows 10 or 11 (64-bit) with Microsoft Edge WebView2, which is already included in Windows 11 and most Windows 10 PCs.
