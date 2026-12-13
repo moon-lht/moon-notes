@@ -71,7 +71,7 @@ You can also find **Donate** in the tray icon menu.
 ## Credits
 
 - Handwritten font: [Caveat](https://github.com/googlefonts/caveat) by The Caveat Project Authors, licensed under the [SIL Open Font License 1.1](app/web/OFL-Caveat.txt).
-- Built with [Tauri](https://tauri.app).
+- Built with [Tauri](https://tauri.app) and other open source Rust crates; their licenses are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
 ## License
 
