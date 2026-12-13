@@ -8,7 +8,9 @@
   3D sticky notes that live right on your Windows desktop.
 </p>
 
-https://github.com/user-attachments/assets/d7e3af55-d15c-4fdd-83bc-34326141fbe1
+<p align="center">
+  <img src="docs/moon-notes-demo.gif" alt="Moon Notes demo: creating, dragging, writing on and customizing sticky notes on the desktop" width="800">
+</p>
 
 ## Features
 
