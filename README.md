@@ -8,7 +8,7 @@
   3D sticky notes that live right on your Windows desktop.
 </p>
 
-<!-- Demo: add a GIF or video of the app here -->
+https://github.com/user-attachments/assets/d7e3af55-d15c-4fdd-83bc-34326141fbe1
 
 ## Features
 
